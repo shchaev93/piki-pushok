@@ -318,6 +318,50 @@ test('разговор: в музыкальной комнате — Пушок 
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-talk-music.png` });
 });
 
+test('разговор: микрофон замолчал — Пушок сам открывает его заново, второй раз ждет касания', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium');
+  const m: Mock = { talks: [] };
+  await mockServer(page, m);
+  await withTalkSave(page, { serverUrl: SERVER, code: 'c', notebook: { stories: [] } });
+  type T = { __piki: { app: { game: { talk: { micDeaths: number; rec: { markDead(w: string): void; healthy: boolean } } } } } };
+  const kill = () => page.evaluate(() => (window as unknown as T).__piki.app.game.talk.rec.markDead('проверка'));
+  const deaths = () => page.evaluate(() => (window as unknown as T).__piki.app.game.talk.micDeaths);
+  await tap(page, 'btn:talk');
+  await expect.poll(async () => (await talkState(page)).phase, { timeout: 5000 }).toBe('listening');
+  // первый раз — чинится сам и снова слушает
+  await kill();
+  await expect.poll(deaths).toBe(1);
+  await expect.poll(async () => (await talkState(page)).phase, { timeout: 5000 }).toBe('listening');
+  await expect.poll(() => page.evaluate(() => (window as unknown as T).__piki.app.game.talk.rec.healthy), { timeout: 5000 }).toBe(true);
+  // второй раз подряд — кнопка пульсирует, любое касание снова включает слушание
+  await kill();
+  await expect.poll(async () => (await talkState(page)).phase, { timeout: 5000 }).toBe('idle');
+  await tap(page, 'mic');
+  await expect.poll(async () => (await talkState(page)).phase, { timeout: 5000 }).toBe('listening');
+  // фраза после починки уходит как обычно
+  await page.waitForTimeout(1200);
+  await tap(page, 'mic');
+  await expect.poll(() => m.talks.length, { timeout: 5000 }).toBe(2);
+});
+
+test('разговор: кнопка «начать заново» — микрофон и голос открываются заново, разговор идет дальше', async ({ page, browserName }, info) => {
+  test.skip(browserName !== 'chromium');
+  const m: Mock = { talks: [] };
+  await mockServer(page, m);
+  await withTalkSave(page, { serverUrl: SERVER, code: 'c', notebook: { stories: [] } });
+  await tap(page, 'btn:talk');
+  await expect.poll(async () => (await talkState(page)).phase, { timeout: 5000 }).toBe('listening');
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-talk-restart-button.png` });
+  await tap(page, 'btn:restart');
+  await expect.poll(async () => (await talkState(page)).phase, { timeout: 5000 }).toBe('listening');
+  expect((await talkState(page)).on).toBe(true);
+  // без нового приветствия: разговор продолжается
+  expect(m.talks.length).toBe(1);
+  await page.waitForTimeout(1200);
+  await tap(page, 'mic');
+  await expect.poll(() => m.talks.length, { timeout: 5000 }).toBe(2);
+});
+
 test('разговор: эмоция из ответа — Пушок радуется в комнате разговора', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium');
   const m: Mock = { talks: [], extra: { emotion: 'joy', tags: '[эмоция: радость]' } };

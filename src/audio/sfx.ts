@@ -46,7 +46,8 @@ export class Sfx {
   static useSession(type: 'playback' | 'play-and-record') {
     const nav = navigator as Navigator & { audioSession?: { type: string } };
     try {
-      if (nav.audioSession) nav.audioSession.type = type;
+      // тот же режим заново не ставим: перенастройка звука на iPhone может заглушить микрофон
+      if (nav.audioSession && nav.audioSession.type !== type) nav.audioSession.type = type;
     } catch {
       /* старый Safari: звук подчиняется бесшумному режиму */
     }

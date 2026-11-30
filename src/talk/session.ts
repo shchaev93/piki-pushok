@@ -116,6 +116,10 @@ export class TalkSession {
   private turnsSinceNotebook = 0;
   private notebookBusy = false;
   private failures = 0;
+  /** Сколько раз подряд микрофон чинили сами, без касания (после удачной фразы — заново). */
+  private micRepairs = 0;
+  /** Сколько раз за разговор микрофон замолкал (для проверки в панели взрослых). */
+  micDeaths = 0;
 
   constructor(private g: Game) {}
 
@@ -199,12 +203,32 @@ export class TalkSession {
     void this.loop(gen);
   }
 
+  /**
+   * Перезапуск разговора кнопкой (на случай, если что-то зависло): микрофон и голос
+   * открываются заново прямо в этом касании, разговор продолжается с того же места.
+   */
+  restart() {
+    if (this.phase === 'sleeping') return this.g.sfx.play('nope'); // минуты или деньги на сегодня кончились
+    this.gen++;
+    this.rec.close();
+    this.voice.reset();
+    this.setAction(0);
+    this.micRepairs = 0;
+    this.failures = 0;
+    this.why = null;
+    if (!this.on) return this.enterRoom();
+    this.phase = 'idle';
+    this.resume();
+  }
+
   /** Касание кнопки-микрофона. */
   tapMic() {
     this.prime();
     switch (this.phase) {
       case 'listening':
-        this.rec.finish(); // «я договорила»
+        // микрофон замолчал (iPhone отдает тишину) — касание открывает его заново, а не шлет тишину
+        if (!this.rec.healthy) this.restart();
+        else this.rec.finish(); // «я договорила»
         break;
       case 'speaking':
         this.voice.stop(); // перебить Пушка можно
@@ -284,6 +308,25 @@ export class TalkSession {
       this.phase = 'listening';
       const rec = await this.rec.listen(T.idleAfterMs);
       if (gen !== this.gen) return;
+      if (!rec && this.rec.dead) {
+        // iPhone перестал давать звук: закрываем микрофон и открываем заново (один раз сами,
+        // дальше — по касанию: без касания iOS может не разрешить)
+        this.micDeaths++;
+        this.rec.close();
+        if (this.micRepairs < 1) {
+          this.micRepairs++;
+          try {
+            await this.rec.open();
+            continue;
+          } catch {
+            /* не открылся — ждем касания */
+          }
+        }
+        if (gen !== this.gen) return;
+        this.flushTime();
+        this.phase = 'idle'; // кнопка-микрофон пульсирует: любое касание снова откроет микрофон
+        return;
+      }
       if (!rec) {
         if (this.endDue) continue;
         // долго молчат: Пушок дремлет, микрофон выключен, минуты не идут
@@ -292,6 +335,7 @@ export class TalkSession {
         this.phase = 'idle';
         return;
       }
+      if (rec.hadSpeech) this.micRepairs = 0; // микрофон живой
       if (rec.seconds < 0.4) continue;
       try {
         // сама нажала «готово» или явно говорила (больше секунды) — Пушок ответит в любом случае,

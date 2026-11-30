@@ -45,6 +45,17 @@ const START_FRAMES = 2;
 const PREROLL_MS = 600;
 /** Фраза короче (по громким кускам) — это не речь: слушаем дальше. */
 const MIN_VOICED_MS = 350;
+/**
+ * Микрофон «умер»: iPhone иногда отдает ровные нули (громкость ровно 0, у живого микрофона так
+ * не бывает даже в тишине) или перестает присылать звук совсем — после смены комнаты, голоса Пушка,
+ * звонка. Столько такой тишины — и микрофон надо открыть заново.
+ */
+const DEAD_SILENCE_MS = 2500;
+const DEAD_NO_AUDIO_MS = 2500;
+/** Громкость ниже этой — цифровой ноль, а не тихая комната. */
+const DIGITAL_ZERO = 1e-6;
+/** Шум комнаты не поднимаем выше: иначе порог речи уйдет так высоко, что ребенка не будет слышно. */
+const MAX_NOISE = 0.012;
 
 type Mode = 'off' | 'waiting' | 'speech';
 
@@ -70,6 +81,11 @@ export class Recorder {
   private noise = 0.008;
   private peak = 0;
   private frames = 0;
+  /** Когда последний раз пришел звук и сколько мс подряд идут цифровые нули. */
+  private lastAudioAt = 0;
+  private zeroMs = 0;
+  /** Микрофон перестал работать (нули или нет звука) — его надо открыть заново. */
+  dead = false;
 
   /** До этого момента новую фразу не начинать: звучит сама игра (пианино, батут, песенка). */
   private holdUntil = 0;
@@ -136,6 +152,11 @@ export class Recorder {
       src.connect(node);
       node.connect(ctx.destination); // без этого Safari не вызывает onaudioprocess
       this.node = node;
+      this.dead = false;
+      this.zeroMs = 0;
+      this.lastAudioAt = performance.now();
+      // iOS забрал микрофон (звонок, Siri, другое приложение) — дорожка закончилась
+      for (const t of this.stream.getAudioTracks()) t.addEventListener('ended', () => this.markDead('дорожка закончилась'));
       // сроки проверяем и по таймеру: если звук не идет совсем, ожидание все равно закончится
       this.timer = setInterval(() => this.checkEnd(performance.now()), 250);
     })();
@@ -157,6 +178,22 @@ export class Recorder {
   }
 
   /**
+   * Микрофон сейчас правда слышит комнату: звук приходит и это не цифровые нули.
+   * Нет — касание кнопки должно не «отдать фразу», а открыть микрофон заново.
+   */
+  get healthy() {
+    return !!this.node && !this.dead && performance.now() - this.lastAudioAt < 1500 && this.zeroMs < 1500;
+  }
+
+  private markDead(why: string) {
+    if (this.dead) return;
+    this.dead = true;
+    micStats = { ...this.stats(this.ctx, false), error: `микрофон замолчал: ${why}` };
+    // ожидание фразы заканчивается: разговор откроет микрофон заново
+    this.cancel();
+  }
+
+  /**
    * Ждать фразу. Промис отдает запись, когда ребенок договорил, или null,
    * если долго молчали (maxWaitMs) или ожидание отменили.
    */
@@ -171,6 +208,9 @@ export class Recorder {
     this.voicedMs = 0;
     this.peak = 0;
     this.frames = 0;
+    this.zeroMs = 0;
+    this.lastAudioAt = performance.now();
+    if (this.dead) return Promise.resolve(null);
     return new Promise((r) => (this.resolve = r));
   }
 
@@ -201,6 +241,9 @@ export class Recorder {
     const frameMs = (data.length / rate) * 1000;
     const copy = new Float32Array(data);
     this.frames++;
+    this.lastAudioAt = performance.now();
+    this.zeroMs = rms < DIGITAL_ZERO ? this.zeroMs + frameMs : 0;
+    if (this.zeroMs > DEAD_SILENCE_MS) return this.markDead('ровные нули');
     this.peak = Math.max(this.peak, rms);
     this.level = Math.min(1, rms * 8);
     const now = performance.now();
@@ -226,7 +269,7 @@ export class Recorder {
       } else {
         this.loud = 0;
         // шум комнаты: быстро вниз, медленно вверх
-        this.noise = rms < this.noise ? (this.noise + rms) / 2 : this.noise * 0.98 + rms * 0.02;
+        this.noise = Math.min(MAX_NOISE, rms < this.noise ? (this.noise + rms) / 2 : this.noise * 0.98 + rms * 0.02);
       }
     } else {
       this.chunks.push(copy);
@@ -240,6 +283,8 @@ export class Recorder {
 
   private checkEnd(now: number) {
     if (!this.resolve) return;
+    // звук перестал приходить совсем (движок записи уснул)
+    if (now - this.lastAudioAt > DEAD_NO_AUDIO_MS) return this.markDead('нет звука');
     if (this.mode === 'waiting') {
       if (this.maxWaitMs && now - this.waitStartedAt > this.maxWaitMs) {
         micStats = this.stats(this.ctx, false);

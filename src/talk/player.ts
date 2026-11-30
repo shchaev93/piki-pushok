@@ -54,13 +54,28 @@ export class VoicePlayer {
         src.buffer = audio;
         src.playbackRate.value = CONFIG.talk.voiceRate;
         src.connect(this.analyser!);
-        src.onended = () => done();
+        // если движок уснул (iPhone), «конец» не придет никогда: ждем не дольше длины куска + 2 с
+        const guard = setTimeout(done, (audio.duration / CONFIG.talk.voiceRate) * 1000 + 2000);
+        src.onended = () => {
+          clearTimeout(guard);
+          done();
+        };
         this.current = src;
         src.start();
       });
     }
     this.current = null;
     this.level = 0;
+  }
+
+  /** Перезапуск: старый звуковой движок закрыть, новый создастся при следующем касании. */
+  reset() {
+    this.stop();
+    this.current = null;
+    this.level = 0;
+    void this.ctx?.close().catch(() => {});
+    this.ctx = null;
+    this.analyser = null;
   }
 
   stop() {

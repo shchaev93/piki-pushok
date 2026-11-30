@@ -60,25 +60,32 @@ async function call<T>(conf: ServerConf, path: string, body?: unknown, timeoutMs
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   let res: Response;
+  // срок — на весь ответ, вместе с телом: оборвавшаяся связь не должна оставить Пушка «думать» вечно
   try {
-    res = await fetch(`${conf.serverUrl.replace(/\/$/, '')}${path}`, {
-      method: body === undefined ? 'GET' : 'POST',
-      headers: { 'X-Access-Code': conf.code, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: ctrl.signal,
-    });
-  } catch {
-    throw new TalkError('network');
+    try {
+      res = await fetch(`${conf.serverUrl.replace(/\/$/, '')}${path}`, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: { 'X-Access-Code': conf.code, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: ctrl.signal,
+      });
+    } catch {
+      throw new TalkError('network');
+    }
+    if (res.status === 401) throw new TalkError('auth');
+    if (res.status === 429) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new TalkError(data.error === 'budget' ? 'budget' : 'server');
+    }
+    if (!res.ok) throw new TalkError('server', `HTTP ${res.status}`);
+    try {
+      return (await res.json()) as T;
+    } catch {
+      throw new TalkError('network');
+    }
   } finally {
     clearTimeout(timer);
   }
-  if (res.status === 401) throw new TalkError('auth');
-  if (res.status === 429) {
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new TalkError(data.error === 'budget' ? 'budget' : 'server');
-  }
-  if (!res.ok) throw new TalkError('server', `HTTP ${res.status}`);
-  return (await res.json()) as T;
 }
 
 const toServer = (h: TalkTurn[]) => h.map(({ role, text, tags }) => ({ role, text: tags ? `${tags} ${text}` : text }));

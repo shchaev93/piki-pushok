@@ -10,7 +10,7 @@ import type { Cue, TalkPhase, TalkSession, Why } from '../talk/session';
 import { Particles } from './particles';
 import type { Game, Scene } from './scene';
 import { CONFIG } from '../config';
-import { drawHomeButton, homeButton, BTN } from './ui';
+import { drawButton, drawHomeButton, homeButton, BTN, type Btn } from './ui';
 
 // Комната «Разговор»: крупный Пушок и большая кнопка-микрофон. Пушок слушает сам;
 // кнопка — «я договорила», «помолчи» (пока он говорит) или «проснись» (после дремы).
@@ -43,6 +43,24 @@ const MIC_ICON: SpriteDef = {
     '..OOOOO..',
     '....O....',
     '..OOOOO..',
+  ],
+};
+
+/** Круглая стрелка: «начать заново» (если Пушок завис — не слышит и не отвечает). */
+const RESTART_ICON: SpriteDef = {
+  palette: FURN_PALETTE,
+  rows: [
+    '....JJ.J...',
+    '..JJJJJJJ..',
+    '.JJ....J...',
+    'JJ.........',
+    'JJ.........',
+    'JJ.......JJ',
+    'JJ.......JJ',
+    '.JJ.....JJ.',
+    '.JJJ...JJJ.',
+    '..JJJJJJJ..',
+    '....JJJ....',
   ],
 };
 
@@ -103,19 +121,35 @@ export class TalkScene implements Scene {
 
   // ---------- касания ----------
 
+  /** Кнопка «начать заново» справа сверху. */
+  private restartButton(safe: Rect): Btn {
+    return { x: Math.floor(safe.x1) - 3 - BTN, y: Math.ceil(safe.y0) + 3 };
+  }
+
   targets(safe: Rect): Target[] {
     const h = homeButton(safe);
     const m = this.geo.MIC;
+    const rb = this.restartButton(safe);
     return [
       { id: 'btn:home', x: h.x, y: h.y, w: BTN, h: BTN, onTap: () => this.g.go('home') },
       { id: 'mic', x: m.x - MIC_R, y: m.y - MIC_R, w: MIC_R * 2, h: MIC_R * 2, onTap: () => this.talk.tapMic() },
+      { id: 'btn:restart', x: rb.x, y: rb.y, w: BTN, h: BTN, onTap: () => this.restart() },
     ];
+  }
+
+  private restartSpin = 0;
+
+  private restart() {
+    this.restartSpin = 600;
+    this.g.sfx.play('tap');
+    this.talk.restart();
   }
 
   // ---------- время ----------
 
   update(dt: number) {
     this.time += dt;
+    if (this.restartSpin > 0) this.restartSpin -= dt;
     this.pushok.update(dt);
     this.particles.update(dt);
     const p = this.pushok;
@@ -231,5 +265,6 @@ export class TalkScene implements Scene {
 
     this.particles.draw(r);
     drawHomeButton(r, safe);
+    drawButton(r, this.restartButton(safe), 'talk.restart', RESTART_ICON, this.restartSpin);
   }
 }
