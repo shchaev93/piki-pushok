@@ -3,6 +3,8 @@ import { CONFIG } from '../config';
 // Голос Пушка: WAV-куски от сервера проигрываются по очереди, чуть быстрее и выше
 // (тонкий голосок хомячка). level — громкость для движения рта.
 
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
 export class VoicePlayer {
   level = 0;
   private ctx: AudioContext | null = null;
@@ -10,6 +12,8 @@ export class VoicePlayer {
   private current: AudioBufferSourceNode | null = null;
   private stopped = false;
   private buf = new Uint8Array(256);
+  /** Пометки в дневник разговора. */
+  note: (s: string) => void = () => {};
 
   get playing() {
     return this.current !== null;
@@ -38,14 +42,27 @@ export class VoicePlayer {
   async play(segments: string[]): Promise<void> {
     const ctx = this.context();
     if (!ctx) return;
-    if (ctx.state !== 'running') await ctx.resume().catch(() => {});
+    if (ctx.state !== 'running') {
+      // на iPhone resume() вне касания может не закончиться никогда — ждем не больше 1,5 с
+      this.note(`голос: движок ${ctx.state}`);
+      await Promise.race([ctx.resume().catch(() => {}), wait(1500)]);
+      if ((ctx.state as string) !== 'running') {
+        this.note('голос: движок не проснулся, ответ без звука (касание разбудит)');
+        return;
+      }
+    }
     this.stopped = false;
     for (const b64 of segments) {
       if (this.stopped) break;
       const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
       let audio: AudioBuffer;
       try {
-        audio = await ctx.decodeAudioData(bytes.buffer.slice(0));
+        const a = await Promise.race([ctx.decodeAudioData(bytes.buffer.slice(0)), wait(4000).then(() => null)]);
+        if (!a) {
+          this.note('голос: кусок не разобрался за 4 с');
+          continue;
+        }
+        audio = a;
       } catch {
         continue; // испорченный кусок пропускаем
       }

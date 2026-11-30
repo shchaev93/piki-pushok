@@ -87,7 +87,28 @@ const EVENT_TEXT: Record<TalkEvent, string> = {
 };
 
 export class TalkSession {
-  phase: TalkPhase = 'idle';
+  private _phase: TalkPhase = 'idle';
+  get phase(): TalkPhase {
+    return this._phase;
+  }
+  set phase(p: TalkPhase) {
+    if (p !== this._phase) this.note(`фаза ${p}`);
+    this._phase = p;
+  }
+  /**
+   * Дневник шагов разговора: фазы, длины фраз, состояние звука, ошибки — только служебные
+   * пометки и числа, без слов. Уходит на сервер с очередной фразой: по нему видно, где завис.
+   */
+  readonly diary: string[] = [];
+  private unsent: string[] = [];
+  note(s: string) {
+    const d = new Date();
+    const line = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')} ${s}`;
+    this.diary.push(line);
+    if (this.diary.length > 100) this.diary.shift();
+    this.unsent.push(line);
+    if (this.unsent.length > 60) this.unsent.shift();
+  }
   why: Why = null;
   /** Разговор начат в комнате «Разговор» и еще не закончился. */
   on = false;
@@ -121,7 +142,10 @@ export class TalkSession {
   /** Сколько раз за разговор микрофон замолкал (для проверки в панели взрослых). */
   micDeaths = 0;
 
-  constructor(private g: Game) {}
+  constructor(private g: Game) {
+    this.rec.note = (s) => this.note(s);
+    this.voice.note = (s) => this.note(s);
+  }
 
   private get conf() {
     const t = this.g.store.data.talk;
@@ -135,6 +159,11 @@ export class TalkSession {
   /** Пушок слышит речь прямо сейчас. */
   get hearing() {
     return this.phase === 'listening' && this.rec.hearing;
+  }
+
+  /** Любое касание во время разговора будит звук и микрофон (iPhone мог их усыпить). */
+  wakeAudio() {
+    if (this.on) this.prime();
   }
 
   /** Вызывать из касания: на iOS звук и микрофон можно будить только так. */
@@ -301,6 +330,7 @@ export class TalkSession {
         return;
       }
       // пока катается или прыгает — не слушаем (его звуки попали бы в микрофон)
+      if (performance.now() < this.actionUntil) this.note(`ждем действие ${Math.round(this.actionUntil - performance.now())} мс`);
       while (performance.now() < this.actionUntil && gen === this.gen) {
         await new Promise((res) => setTimeout(res, 100));
       }
@@ -335,6 +365,7 @@ export class TalkSession {
         this.phase = 'idle';
         return;
       }
+      this.note(`фраза ${rec.seconds.toFixed(1)} с, речь ${Math.round(rec.voicedMs)} мс${rec.manual ? ', касание' : ''}`);
       if (rec.hadSpeech) this.micRepairs = 0; // микрофон живой
       if (rec.seconds < 0.4) continue;
       try {
@@ -365,9 +396,11 @@ export class TalkSession {
       basket: s.basket,
       dishes: s.dishes.map((d) => d.dish),
       game: gameState(s, this.place),
+      diag: this.unsent.splice(0),
     });
     if (gen !== this.gen) return;
     this.failures = 0;
+    this.note(`ответ ${r.reply.length} симв., голос ${r.audio?.length ?? 0} кусков${r.actions?.length ? `, действия ${r.actions.join('+')}` : r.action ? `, действие ${r.action}` : ''}`);
     if (!r.reply) return; // шум без слов: молча слушаем дальше
     const now = Date.now();
     const turns: TalkTurn[] = [];
@@ -429,6 +462,7 @@ export class TalkSession {
   private onError(e: unknown, gen: number) {
     if (gen !== this.gen) return;
     const kind = e instanceof TalkError ? e.kind : 'network';
+    this.note(`ошибка ${kind}${e instanceof Error && e.message !== kind ? ` ${e.message.slice(0, 40)}` : ''}`);
     if (kind === 'budget') return this.goSleep('budget');
     if (kind === 'auth' || kind === 'config') return this.goOffline(kind);
     this.failures++;

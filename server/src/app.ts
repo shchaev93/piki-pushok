@@ -115,6 +115,17 @@ interface TalkBody {
   dishes?: unknown;
   /** Что сейчас в игре (где стоит, день/ночь, сытость, недавние события). */
   game?: unknown;
+  /** Дневник шагов разговора с телефона (фазы, длины, ошибки; без слов) — в журнал для разбора зависаний. */
+  diag?: unknown;
+}
+
+/** Дневник с телефона: только короткие служебные строки, без лишних знаков. */
+export function diagOf(v: unknown): string[] {
+  return arr(v)
+    .filter((x): x is string => typeof x === 'string')
+    .slice(-60)
+    .map((x) => x.replace(/[^0-9A-Za-zА-Яа-яЁё .:,()+/_-]/g, '').slice(0, 90))
+    .filter(Boolean);
 }
 
 /** Сводка игры из запроса: только известные поля, короткие строки, не больше 10 событий. */
@@ -155,6 +166,8 @@ export async function talk(d: Deps, body: TalkBody) {
   const notebook = normalizeNotebook(body.notebook ?? emptyNotebook());
   const history = arr(body.history).filter((t): t is Turn => !!t && typeof (t as Turn).text === 'string') as Turn[];
 
+  const diary = diagOf(body.diag);
+  if (diary.length) d.log?.(`дневник телефона: ${diary.join(' | ')}`);
   const t0 = Date.now();
   // 1. что сказала (распознаем, если пришел звук)
   let heard = typeof body.text === 'string' ? body.text.trim().slice(0, 500) : '';

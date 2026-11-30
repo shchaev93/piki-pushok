@@ -93,7 +93,7 @@ const toServer = (h: TalkTurn[]) => h.map(({ role, text, tags }) => ({ role, tex
 export const api = {
   talk: (
     c: ServerConf,
-    req: { audio?: string; event?: TalkEvent; history: TalkTurn[]; notebook: unknown; outfit: string; place: Place; quiet?: boolean; basket: Partial<Record<FoodId, number>>; dishes: string[]; game: GameState },
+    req: { audio?: string; event?: TalkEvent; history: TalkTurn[]; notebook: unknown; outfit: string; place: Place; quiet?: boolean; basket: Partial<Record<FoodId, number>>; dishes: string[]; game: GameState; diag?: string[] },
   ) => call<TalkReply>(c, '/talk', { ...req, history: toServer(req.history.slice(-24)) }),
   /** fresh — сколько последних реплик новые (те, что раньше, секретарь уже учел). */
   notebook: (c: ServerConf, notebook: unknown, history: TalkTurn[], fresh: number) =>

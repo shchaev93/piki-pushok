@@ -236,6 +236,14 @@ describe('запрос к модели', () => {
     expect(extractCues('[действие: песня] Ля-ля!').action).toBe('sing');
   });
 
+  it('дневник телефона попадает в журнал, лишние знаки вырезаются', async () => {
+    const { d } = deps();
+    const lines: string[] = [];
+    d.log = (l) => lines.push(l);
+    await talk(d, { text: 'привет', history: [], diag: ['13:40:58 фаза speaking', '13:41:00 голос: движок interrupted', '<script>"x"</script>', 5] });
+    expect(lines[0]).toBe('дневник телефона: 13:40:58 фаза speaking | 13:41:00 голос: движок interrupted | scriptx/script');
+  });
+
   it('тишина в режиме «слушает сам»: ни модели, ни голоса — Пушок молча слушает дальше', async () => {
     const { d, calls } = deps({}, { heard: '' });
     const r = await talk(d, { audio: Buffer.alloc(32000).toString('base64'), history: [], quiet: true });

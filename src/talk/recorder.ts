@@ -86,6 +86,8 @@ export class Recorder {
   private zeroMs = 0;
   /** Микрофон перестал работать (нули или нет звука) — его надо открыть заново. */
   dead = false;
+  /** Пометки в дневник разговора (без звука и слов). */
+  note: (s: string) => void = () => {};
 
   /** До этого момента новую фразу не начинать: звучит сама игра (пианино, батут, песенка). */
   private holdUntil = 0;
@@ -152,6 +154,7 @@ export class Recorder {
       src.connect(node);
       node.connect(ctx.destination); // без этого Safari не вызывает onaudioprocess
       this.node = node;
+      this.note(`микрофон открыт, движок ${ctx.state}, ${ctx.sampleRate} Гц`);
       this.dead = false;
       this.zeroMs = 0;
       this.lastAudioAt = performance.now();
@@ -188,6 +191,7 @@ export class Recorder {
   private markDead(why: string) {
     if (this.dead) return;
     this.dead = true;
+    this.note(`микрофон замолчал: ${why}`);
     micStats = { ...this.stats(this.ctx, false), error: `микрофон замолчал: ${why}` };
     // ожидание фразы заканчивается: разговор откроет микрофон заново
     this.cancel();
@@ -296,6 +300,7 @@ export class Recorder {
     if (now - this.lastVoiceAt > T.silenceMs || now - this.speechAt > T.maxRecordMs) {
       if (this.voicedMs < MIN_VOICED_MS) {
         // это был стук или вскрик, а не фраза: слушаем дальше
+        this.note(`стук ${Math.round(this.voicedMs)} мс`);
         this.mode = 'waiting';
         this.loud = 0;
         this.chunks = [];

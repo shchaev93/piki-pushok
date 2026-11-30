@@ -362,6 +362,32 @@ test('разговор: кнопка «начать заново» — микр�
   await expect.poll(() => m.talks.length, { timeout: 5000 }).toBe(2);
 });
 
+test('разговор: голос Пушка уснул (iPhone) — разговор не виснет, снова слушает; дневник уходит на сервер', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium');
+  const m: Mock = { talks: [] };
+  await mockServer(page, m);
+  await withTalkSave(page, { serverUrl: SERVER, code: 'c', notebook: { stories: [] } });
+  await tap(page, 'btn:talk');
+  await expect.poll(async () => (await talkState(page)).phase, { timeout: 5000 }).toBe('listening');
+  // движок голоса спит, а resume() не заканчивается никогда — как бывает на iPhone без касания
+  await page.evaluate(async () => {
+    const v = (window as unknown as { __piki: { app: { game: { talk: { voice: { ctx: AudioContext } } } } } }).__piki.app.game.talk.voice;
+    await v.ctx.suspend();
+    v.ctx.resume = () => new Promise(() => {});
+  });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => (window as unknown as { __piki: { app: { game: { talk: { rec: { finish(): void } } } } } }).__piki.app.game.talk.rec.finish());
+  await expect.poll(() => m.talks.length, { timeout: 5000 }).toBe(2);
+  // ответ без звука, но через пару секунд Пушок снова слушает
+  await expect.poll(async () => (await talkState(page)).phase, { timeout: 6000 }).toBe('listening');
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => (window as unknown as { __piki: { app: { game: { talk: { rec: { finish(): void } } } } } }).__piki.app.game.talk.rec.finish());
+  await expect.poll(() => m.talks.length, { timeout: 5000 }).toBe(3);
+  const diag = (m.talks[2] as { diag: string[] }).diag.join(' | ');
+  expect(diag).toContain('голос: движок не проснулся');
+  expect(diag).toContain('фаза listening');
+});
+
 test('разговор: эмоция из ответа — Пушок радуется в комнате разговора', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium');
   const m: Mock = { talks: [], extra: { emotion: 'joy', tags: '[эмоция: радость]' } };

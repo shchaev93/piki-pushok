@@ -157,9 +157,10 @@ export class App {
     // разговор задремал или был на паузе (свернули игру): любое касание в комнате разговора,
     // домике или музыкальной комнате снова включает слушание — касание нужно iPhone для звука
     const talk = this.game.talk;
-    if (talk.on && talk.phase === 'idle' && (this.scene.id === 'talk' || this.scene.id === 'home' || this.scene.id === 'music')) {
-      talk.resume();
-    }
+    const talkPlace = this.scene.id === 'talk' || this.scene.id === 'home' || this.scene.id === 'music';
+    // iPhone мог усыпить голос или микрофон — касание разрешает их разбудить
+    if (talkPlace) talk.wakeAudio();
+    if (talk.on && talk.phase === 'idle' && talkPlace) talk.resume();
     const p = cssToScene(this.layout, e.clientX, e.clientY);
     const t = hitTest(this.targets(), p.x, p.y, this.layout.minTarget);
     if (t) {
