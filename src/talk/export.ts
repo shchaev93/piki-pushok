@@ -10,6 +10,7 @@ const time = (t: number) =>
 type Nb = {
   stories?: { title?: string; stoppedAt?: string; characters?: { name?: string }[]; events?: { text?: string }[] }[];
   currentStory?: string | null;
+  lastTalk?: { date?: string; text?: string } | null;
   news?: { date?: string; text?: string }[];
   notesForParents?: { date?: string; text?: string }[];
 };
@@ -22,7 +23,8 @@ export function exportText(s: Readonly<Save>, version: string, now = Date.now())
     out.push(`${time(h.at)} ${who}: ${h.tags ? `${h.tags} ` : ''}${h.text}`);
   }
   const nb = (s.talk.notebook ?? {}) as Nb;
-  out.push('', '== ТЕТРАДКА ==', `Сейчас сочиняем: ${nb.currentStory ?? '—'}`);
+  out.push('', '== ТЕТРАДКА ==', `Прошлый разговор: ${nb.lastTalk ? `${nb.lastTalk.date ?? ''}: ${nb.lastTalk.text ?? ''}` : '—'}`);
+  out.push(`Последняя сказка: ${nb.currentStory ?? '—'}`);
   for (const st of nb.stories ?? []) {
     out.push(`- ${st.title ?? ''} (герои: ${(st.characters ?? []).map((c) => c.name).join(', ')}) — остановились: ${st.stoppedAt ?? ''}`);
     for (const e of st.events ?? []) out.push(`    · ${e.text ?? ''}`);

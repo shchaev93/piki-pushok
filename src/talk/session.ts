@@ -416,7 +416,8 @@ export class TalkSession {
       const r = await api.notebook(this.conf, s.talk.notebook, chunk, h.length - first);
       this.g.store.update((d) => {
         if (r.changed) d.talk.notebook = r.notebook;
-        d.talk.notebookAt = Math.max(d.talk.notebookAt, upto);
+        // секретарь не справился (испорченный ответ) — эти реплики отправим еще раз
+        if (!r.error) d.talk.notebookAt = Math.max(d.talk.notebookAt, upto);
       });
     } catch {
       /* тетрадка обновится в следующий раз */

@@ -45,6 +45,7 @@ describe('журнал игры для разговора', () => {
     expect(t).toContain('Пушок: [действие: горка] Ура, качусь!');
     expect(t).toContain('- Лесная (герои: Тимка) — остановились: Тимка у речки');
     expect(t).toContain('    · Тимка нашел домик');
+    expect(t).toContain('Последняя сказка: Лесная');
     expect(t).toContain('- 2026-01-01: фея');
     expect(t).toContain('катался с горки');
   });

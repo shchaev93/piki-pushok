@@ -21,13 +21,15 @@ export interface Story {
 
 export interface Notebook {
   stories: Story[];
-  /** Название сказки, которую сейчас сочиняют, или null. */
+  /** Название сказки, которую сочиняли последней, или null. */
   currentStory: string | null;
+  /** О чем говорили в прошлый раз (темы и на чем остановились) — с этого Пушок начинает новый разговор. */
+  lastTalk: Dated | null;
   news: Dated[];
   notesForParents: Dated[];
 }
 
-export const emptyNotebook = (): Notebook => ({ stories: [], currentStory: null, news: [], notesForParents: [] });
+export const emptyNotebook = (): Notebook => ({ stories: [], currentStory: null, lastTalk: null, news: [], notesForParents: [] });
 
 export const LIMITS = {
   stories: 10,
@@ -103,6 +105,7 @@ export function normalizeNotebook(v: unknown): Notebook {
   return {
     stories,
     currentStory: stories.find((s) => current && same(s.title, current))?.title ?? null,
+    lastTalk: n.lastTalk && dated(n.lastTalk).text ? dated(n.lastTalk) : null,
     news: arr(n.news).map(dated).filter((x) => x.text).slice(-LIMITS.news),
     notesForParents: arr(n.notesForParents).map(dated).filter((x) => x.text).slice(-LIMITS.notes),
   };
@@ -115,7 +118,12 @@ const dateOf = (d: string) => (d ? `${d}: ` : '');
 /** Тетрадка простым текстом для промпта Пушка (короче JSON). Текущая сказка — целиком, остальные — коротко. */
 export function notebookText(nb: Notebook, kidName: string): string {
   const out: string[] = [];
-  out.push(nb.currentStory ? `Сейчас сочиняем сказку «${nb.currentStory}».` : 'Сейчас никакую сказку не сочиняем.');
+  out.push(
+    nb.lastTalk
+      ? `ПРОШЛЫЙ РАЗГОВОР (${nb.lastTalk.date || 'недавно'}): ${nb.lastTalk.text}`
+      : 'ПРОШЛЫЙ РАЗГОВОР: не записан (смотри последние реплики перед событием начала разговора).',
+  );
+  out.push(nb.currentStory ? `Последняя сказка, которую сочиняли: «${nb.currentStory}».` : 'Сказку пока не сочиняли.');
   if (!nb.stories.length) out.push('Сказок пока нет.');
   for (const s of nb.stories) {
     const full = s.title === nb.currentStory;
@@ -143,7 +151,8 @@ export function notebookText(nb: Notebook, kidName: string): string {
 export function notebookForSecretary(nb: Notebook): string {
   const out: string[] = [];
   const cur = nb.stories.findIndex((s) => s.title === nb.currentStory);
-  out.push(`Сейчас сочиняем: ${cur >= 0 ? `s${cur + 1}` : 'ничего'}`);
+  out.push(`Прошлый разговор: ${nb.lastTalk ? `(${nb.lastTalk.date}) ${nb.lastTalk.text}` : '—'}`);
+  out.push(`Последняя сказка: ${cur >= 0 ? `s${cur + 1}` : 'нет'}`);
   nb.stories.forEach((s, i) => {
     const id = `s${i + 1}`;
     out.push('', `${id} сказка «${s.title}»${s.updatedAt ? ` (обновлена ${s.updatedAt})` : ''}`);
@@ -166,7 +175,7 @@ export type Op =
   | { op: 'event' | 'rule' | 'stopped'; story: string; text: string }
   | { op: 'hero'; story: string; name: string; about?: string }
   | { op: 'current'; story: string }
-  | { op: 'news' | 'note'; text: string }
+  | { op: 'news' | 'note' | 'talk'; text: string }
   | { op: 'fix'; id: string; text?: string; name?: string }
   | { op: 'remove'; id: string };
 
@@ -278,6 +287,13 @@ export function applyOps(nbIn: Notebook, opsIn: unknown, today: string): { noteb
           nb.currentStory = s.title;
           ok = true;
         }
+        break;
+      }
+      case 'talk': {
+        // одна запись, каждый раз заменяется: о чем говорили только что
+        if (!text) break;
+        nb.lastTalk = { date: today, text };
+        ok = true;
         break;
       }
       case 'news':

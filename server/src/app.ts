@@ -271,15 +271,31 @@ export function secretaryMessages(kidName: string, notebook: Notebook, history: 
   ];
 }
 
+/** Правки по одной, если весь ответ не разбирается (модель испортила одну скобку): берем уцелевшие. */
+function opsOneByOne(text: string): unknown[] {
+  const out: unknown[] = [];
+  for (const m of text.matchAll(/\{[^{}]*\}/g)) {
+    try {
+      const o = JSON.parse(m[0]) as { op?: unknown };
+      if (typeof o.op === 'string') out.push(o);
+    } catch {
+      /* испорченная правка пропускается */
+    }
+  }
+  return out;
+}
+
 /** Применить ответ секретаря к тетрадке. Не разобрали — тетрадка как была. */
 export function applySecretary(notebook: Notebook, text: string, today: string) {
+  let ops: unknown;
   try {
-    const j = extractJson(text) as { ops?: unknown };
-    if (!Array.isArray(j.ops)) return { notebook, applied: 0, skipped: 0, error: 'нет списка правок' };
-    return applyOps(notebook, j.ops, today);
+    ops = (extractJson(text) as { ops?: unknown }).ops;
   } catch {
-    return { notebook, applied: 0, skipped: 0, error: 'не удалось разобрать ответ' };
+    ops = opsOneByOne(text);
+    if (!(ops as unknown[]).length) return { notebook, applied: 0, skipped: 0, error: 'не удалось разобрать ответ' };
   }
+  if (!Array.isArray(ops)) return { notebook, applied: 0, skipped: 0, error: 'нет списка правок' };
+  return applyOps(notebook, ops, today);
 }
 
 export async function updateNotebook(d: Deps, body: NotebookBody) {

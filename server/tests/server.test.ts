@@ -230,7 +230,7 @@ describe('запрос к модели', () => {
     expect(sys).toContain(`- давно: ${'x'.repeat(120)}\n`);
     expect(sys).not.toContain('лишнее поле');
     // без сводки (старая версия игры) промпт тоже собирается
-    const music = pushokSystemPrompt({ kidName: 'Тестия', notebook: { stories: [], currentStory: null, news: [], notesForParents: [] }, outfit: '', today: '2026-01-01', glossary: '', place: 'music' });
+    const music = pushokSystemPrompt({ kidName: 'Тестия', notebook: { stories: [], currentStory: null, lastTalk: null, news: [], notesForParents: [] }, outfit: '', today: '2026-01-01', glossary: '', place: 'music' });
     expect(music).toContain('- Ты сейчас в музыкальной комнате');
     expect(music).toContain('- На тебе: ничего не надето.');
     expect(extractCues('[действие: песня] Ля-ля!').action).toBe('sing');
@@ -281,6 +281,7 @@ describe('тетрадка: отдельные записи и правки се
         { op: 'stopped', story: 's1', text: 'куда пойдут дальше?' },
         { op: 'note', text: 'кукла с розовыми волосами' },
         { op: 'event', story: 'Феечка в желуде', text: 'феечка живет в желуде' },
+        { op: 'talk', text: 'болтали про куклу; Пушок записал ее для папы' },
       ],
     };
     const { d, calls } = deps({}, { reply: `Вот: ${JSON.stringify(ops)}` });
@@ -304,7 +305,8 @@ describe('тетрадка: отдельные записи и правки се
     expect(sent).toContain('s1e1 Тимка нашел домик');
     expect(sent).toContain('n2 (2026-11-16) у папы музыкальная комната');
     expect(sent).toContain('p1 (2026-11-16) наушники с ушками');
-    expect(lines[0]).toMatch(/правок 5, пропущено 0/);
+    expect(nb.lastTalk).toEqual({ date: '2026-11-17', text: 'болтали про куклу; Пушок записал ее для папы' });
+    expect(lines[0]).toMatch(/правок 6, пропущено 0/);
     expect(lines[0]).not.toContain('куклу');
   });
 
@@ -345,6 +347,13 @@ describe('тетрадка: отдельные записи и правки се
     expect(r.notebook.notesForParents).toHaveLength(1);
     const bad = await updateNotebook(deps({}, { reply: 'не знаю' }).d, { notebook: base(), history: [{ role: 'kira', text: 'а' }] });
     expect(bad).toMatchObject({ changed: false, error: 'не удалось разобрать ответ' });
+    // одна правка испорчена — остальные применяются
+    const half = await updateNotebook(deps({}, { reply: '{"ops":[{"news":"text":"бантик"},{"op":"talk","text":"болтали про бантик"}]}' }).d, {
+      notebook: base(),
+      history: [{ role: 'kira', text: 'а' }],
+    });
+    expect(half.changed).toBe(true);
+    expect(half.notebook.lastTalk?.text).toBe('болтали про бантик');
   });
 
   it('старые реплики отдельно от новых: секретарь пишет только новое', () => {
@@ -387,7 +396,10 @@ describe('тетрадка: отдельные записи и правки се
     });
     nb.notesForParents = Array.from({ length: 15 }, (_, i) => ({ date: 'd', text: `записка ${i + 1}` }));
     const t = notebookText(nb, 'Тестия');
-    expect(t).toContain('Сейчас сочиняем сказку «Лесная».');
+    expect(t).toContain('Последняя сказка, которую сочиняли: «Лесная».');
+    expect(t).toContain('ПРОШЛЫЙ РАЗГОВОР: не записан');
+    nb.lastTalk = { date: '2026-11-29', text: 'болтали про наушники' };
+    expect(notebookText(nb, 'Тестия')).toContain('ПРОШЛЫЙ РАЗГОВОР (2026-11-29): болтали про наушники');
     expect(t).toContain('Герои: Тимка — котик.');
     expect(t).toContain('- Тимка нашел домик');
     expect(t).toContain('Остановились: у речки');

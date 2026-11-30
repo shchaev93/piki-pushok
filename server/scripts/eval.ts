@@ -26,6 +26,8 @@ interface Scenario {
   /** Что надето и что сейчас в игре (сводка, как ее присылает игра). */
   outfit?: string;
   game?: GameState;
+  /** Запись «прошлый разговор» в тетрадке. */
+  lastTalk?: string;
 }
 interface Scenarios {
   storyTitle: string;
@@ -121,7 +123,7 @@ for (const s of set.scenarios.filter((x) => picked(x.id))) {
       role: 'system',
       content: pushokSystemPrompt({
         kidName,
-        notebook: seed,
+        notebook: s.lastTalk ? { ...seed, lastTalk: { date: '2026-11-29', text: s.lastTalk } } : seed,
         outfit: s.outfit ?? 'корона и кофточка в полоску',
         today,
         glossary,
@@ -156,6 +158,7 @@ for (const s of set.secretary.filter((x) => picked(x.id))) {
       `герои: ${story?.characters.map((c) => c.name).join(', ')}`,
       `новые события: ${story?.events.slice(-3).map((e) => e.text).join(' | ')}`,
       `stoppedAt: ${story?.stoppedAt}`,
+      `прошлый разговор: ${nb.lastTalk?.text ?? '—'}`,
       `news: ${nb.news.map((n) => n.text).join(' | ')}`,
       `для родителей: ${nb.notesForParents.map((n) => n.text).join(' | ') || '—'}`,
     ].join('\n\n');

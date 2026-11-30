@@ -97,7 +97,7 @@ export const api = {
   ) => call<TalkReply>(c, '/talk', { ...req, history: toServer(req.history.slice(-24)) }),
   /** fresh — сколько последних реплик новые (те, что раньше, секретарь уже учел). */
   notebook: (c: ServerConf, notebook: unknown, history: TalkTurn[], fresh: number) =>
-    call<{ notebook: unknown; changed: boolean }>(c, '/notebook', { notebook, history: history.map(({ role, text }) => ({ role, text })), fresh }, 60000),
+    call<{ notebook: unknown; changed: boolean; error?: string }>(c, '/notebook', { notebook, history: history.map(({ role, text }) => ({ role, text })), fresh }, 60000),
   seed: (c: ServerConf) => call<{ notebook: unknown }>(c, '/seed'),
   health: (c: ServerConf) =>
     call<{ ok: boolean; model?: string; provider?: string; budget?: { llmUsd: number; voiceRub: number; limits: { dailyLlmUsd: number; dailyVoiceRub: number } } }>(
