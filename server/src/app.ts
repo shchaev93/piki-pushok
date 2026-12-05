@@ -5,7 +5,7 @@ import { Budget, moscowDate, sttCostRub, ttsCostRub } from './budget.ts';
 import type { Config } from './config.ts';
 import { chat, type ChatMessage } from './openrouter.ts';
 import { applyOps, emptyNotebook, normalizeNotebook, notebookForSecretary, type Notebook } from './notebook.ts';
-import { cleanForSpeech, extractCues, pushokSystemPrompt, secretarySystemPrompt, type Action, type Emotion, type GameState } from './prompts.ts';
+import { cleanForSpeech, extractCues, pushokSystemPrompt, secretarySystemPrompt, type Action, type Emotion, type GameState, type Magic } from './prompts.ts';
 import { pcmSeconds, recognize, splitForTts, synthesize } from './speechkit.ts';
 
 // HTTP-сервер Пушка. Хранит только счетчики расходов; разговоры и тетрадка живут на телефоне.
@@ -33,6 +33,8 @@ export interface Deps {
   now: () => number;
   /** Словарик мира ребенка из data/glossary.txt (может быть пустым). */
   glossary: string;
+  /** Мир, который придумал ребенок (дом мечты), из data/world.txt (может не быть). */
+  world?: string;
   /** Журнал работы: только числа и длительности, без слов ребенка. */
   log?: (line: string) => void;
 }
@@ -69,6 +71,7 @@ export function createDeps(cfg: Config): Deps {
     fetch,
     now: Date.now,
     glossary: readGlossary(cfg.glossaryFile),
+    world: readGlossary(cfg.worldFile),
     log: fileLog(join(cfg.dataDir, 'talk-log.txt')),
   };
 }
@@ -145,7 +148,13 @@ export function gameOf(v: unknown): GameState | undefined {
       .filter((e): e is Record<string, unknown> => !!e && typeof e === 'object' && typeof (e as { text?: unknown }).text === 'string')
       .slice(0, 10)
       .map((e) => ({ ago: n(e.ago), text: (e.text as string).replace(/\s+/g, ' ').slice(0, 120), n: Math.max(1, n(e.n)) })),
+    ...(typeof g.dream === 'string' && g.dream.trim() ? { dream: g.dream.replace(/\s+/g, ' ').slice(0, 160) } : {}),
   };
+}
+
+/** Где Пушок: только известные места. */
+export function placeOf(v: unknown): 'talk' | 'home' | 'music' | 'dream' {
+  return v === 'home' || v === 'music' || v === 'dream' ? v : 'talk';
 }
 
 /** Корзинка из запроса: только известные продукты и целые количества 0..99. */
@@ -187,11 +196,12 @@ export async function talk(d: Deps, body: TalkBody) {
   let reply: string;
   let costUsd = 0;
   let usage = { prompt: 0, completion: 0, reasoning: 0 };
-  let cues: { emotion: Emotion | null; action: Action | null; actions: Action[]; cook: string[] | null; tags: string } = {
+  let cues: { emotion: Emotion | null; action: Action | null; actions: Action[]; cook: string[] | null; magic: Magic | null; tags: string } = {
     emotion: null,
     action: null,
     actions: [],
     cook: null,
+    magic: null,
     tags: '',
   };
   let unknownTags: string[] = [];
@@ -216,7 +226,8 @@ export async function talk(d: Deps, body: TalkBody) {
           outfit: str(body.outfit, 120),
           today: moscowDate(d.now()),
           glossary: d.glossary,
-          place: body.place === 'home' || body.place === 'music' ? body.place : 'talk',
+          world: d.world ?? '',
+          place: placeOf(body.place),
           game: gameOf(body.game),
           basket: basketOf(body.basket),
           dishes: arr(body.dishes).filter((x): x is string => typeof x === 'string').slice(0, 20),
@@ -231,7 +242,7 @@ export async function talk(d: Deps, body: TalkBody) {
     costUsd = r.costUsd;
     usage = r.usage;
     const c = extractCues(r.text);
-    cues = { emotion: c.emotion, action: c.action, actions: c.actions, cook: c.cook, tags: c.tags };
+    cues = { emotion: c.emotion, action: c.action, actions: c.actions, cook: c.cook, magic: c.magic, tags: c.tags };
     unknownTags = c.unknown;
     reply = cleanForSpeech(c.text) || FALLBACK;
   }
@@ -244,7 +255,7 @@ export async function talk(d: Deps, body: TalkBody) {
   budget.countRequest();
   d.log?.(
     `talk ${body.event ?? '-'}: звук ${audioSec.toFixed(1)} с (пик ${peak.toFixed(3)}), распознано ${heard.length} симв., ` +
-      `ответ ${reply.length} симв.${cues.tags ? ` ${cues.emotion ?? '-'}/${cues.actions.join('+') || '-'}${cues.cook ? `(${cues.cook.join('+')})` : ''}` : ''}` +
+      `ответ ${reply.length} симв.${cues.tags ? ` ${cues.emotion ?? '-'}/${cues.actions.join('+') || '-'}${cues.cook ? `(${cues.cook.join('+')})` : ''}${cues.magic ? `/${cues.magic}` : ''}` : ''}` +
       `${unknownTags.length ? ` непонятные пометки ${unknownTags.join(' ')}` : ''}; ` +
       `распознавание ${t1 - t0} мс, модель ${t2 - t1} мс, голос ${Date.now() - t2} мс; ` +
       `${body.place ?? '-'}, история ${history.length}, вход ${usage.prompt} ток.; ` +

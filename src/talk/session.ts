@@ -3,7 +3,8 @@ import { CONFIG, type FoodId } from '../config';
 import type { Save, TalkTurn } from '../save/schema';
 import type { Game } from '../scenes/scene';
 import { isNight, moodOf, satietyNow } from '../game/rules';
-import { api, TalkError, type Action, type Emotion, type GameState, type Place, type TalkEvent } from './api';
+import { api, TalkError, type Action, type Emotion, type GameState, type Magic, type Place, type TalkEvent } from './api';
+import { dreamStateText } from '../game/dream';
 import { VoicePlayer } from './player';
 import { Recorder, toBase64 } from './recorder';
 
@@ -21,6 +22,8 @@ export interface Cue {
   actions: Action[];
   /** Продукты из корзинки для настоящей готовки (действие 'kitchen'). */
   cook: FoodId[] | null;
+  /** Волшебство дома мечты (щелчок, прыскалка, хлопки) — только там. */
+  magic?: Magic | null;
 }
 
 /** Сколько действий подряд Пушок делает по одной просьбе. */
@@ -61,6 +64,7 @@ export function gameState(s: Readonly<Save>, place: Place, now = Date.now()): Ga
       .slice(-10)
       .reverse()
       .map((e) => ({ ago: Math.max(0, Math.round((now - e.at) / 60_000)), text: e.text, n: e.n })),
+    ...(place === 'dream' ? { dream: dreamStateText(s.dream.room) } : {}),
   };
 }
 
@@ -198,8 +202,8 @@ export class TalkSession {
     void this.begin(gen);
   }
 
-  /** Вход в домик или музыкальную комнату: если разговор идет — продолжается, после паузы — снова слушает. */
-  enterPlace(place: 'home' | 'music') {
+  /** Вход в домик, музыкальную комнату или дом мечты: если разговор идет — продолжается, после паузы — снова слушает. */
+  enterPlace(place: 'home' | 'music' | 'dream') {
     this.place = place;
     this.setAction(0); // действие из прошлой комнаты больше не идет (новая комната задаст свое)
     if (!this.on) {
@@ -414,7 +418,8 @@ export class TalkSession {
     if (r.heard) this.turnsSinceNotebook++;
     // старый сервер присылает одно действие (action), новый — список (actions)
     const actions = (r.actions?.length ? r.actions : r.action ? [r.action] : []).slice(0, MAX_ACTIONS);
-    if (r.emotion || actions.length) this.onCue?.({ emotion: r.emotion ?? null, actions, cook: r.cook ?? null });
+    const magic = r.magic === 'snap' || r.magic === 'spray' || r.magic === 'clap' ? r.magic : null;
+    if (r.emotion || actions.length || magic) this.onCue?.({ emotion: r.emotion ?? null, actions, cook: r.cook ?? null, magic });
     if (gen !== this.gen) return;
     this.phase = 'speaking';
     await this.voice.play(r.audio);

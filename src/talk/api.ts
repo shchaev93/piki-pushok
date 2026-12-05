@@ -10,7 +10,9 @@ export type Emotion = 'joy' | 'laugh' | 'surprise' | 'sad' | 'think' | 'love' | 
 /** Действия в домике по просьбе ребенка. */
 export type Action = 'slide' | 'trampoline' | 'climber' | 'rope' | 'bath' | 'toilet' | 'table' | 'kitchen' | 'guitar' | 'sing' | 'nap';
 /** Где сейчас Пушок: от этого зависит, что он может сделать. */
-export type Place = 'talk' | 'home' | 'music';
+export type Place = 'talk' | 'home' | 'music' | 'dream';
+/** Волшебство дома мечты по просьбе: щелчок, прыскалка, три хлопка. */
+export type Magic = 'snap' | 'spray' | 'clap';
 
 /** Что сейчас в игре: Пушок знает это в разговоре (где он, что надето, что недавно было). */
 export interface GameState {
@@ -24,6 +26,8 @@ export interface GameState {
   stars: number;
   /** Недавние события, сначала свежие: сколько минут назад, что, сколько раз. */
   journal: { ago: number; text: string; n: number }[];
+  /** В доме мечты: какая комната и что с ней («ванная, вошли без тайного знака (гость), все красное»). */
+  dream?: string;
 }
 
 export interface TalkReply {
@@ -38,6 +42,8 @@ export interface TalkReply {
   actions?: Action[] | null;
   /** Продукты для настоящей готовки (при action = 'kitchen'). */
   cook?: FoodId[] | null;
+  /** Волшебство дома мечты («щелкни!»). */
+  magic?: Magic | null;
   /** Пометки в виде текста — для истории (модель видит, что показывала). */
   tags?: string;
 }

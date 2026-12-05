@@ -148,6 +148,7 @@ describe('запрос к модели', () => {
       action: 'slide',
       actions: ['slide'],
       cook: null,
+      magic: null,
       tags: '[эмоция: радость] [действие: горка]',
       unknown: [],
     });
@@ -179,6 +180,21 @@ describe('запрос к модели', () => {
     expect(r).toMatchObject({ emotion: 'laugh', action: 'trampoline', actions: ['trampoline'], tags: '[эмоция: смех] [действие: батут]' });
     const llm = calls.find((c) => c.url.endsWith('/chat/completions'))!.body as { messages: { content: string }[] };
     expect(llm.messages[0].content).toContain('Ты сейчас в домике');
+  });
+
+  it('дом мечты: место и комната доходят до промпта, волшебство приходит в ответе, мир сервера — в промпте', async () => {
+    const { d, calls } = deps({}, { reply: '[волшебство: щелчок] Щелк!' });
+    d.world = 'Секретная спальня слушается только хозяйку.';
+    const r = await talk(d, { text: 'щелкни', history: [], place: 'dream', game: { dream: 'спальня, вошла хозяйка, по тайному знаку' } });
+    expect(r).toMatchObject({ reply: 'Щелк!', magic: 'snap', actions: [], tags: '[волшебство: щелчок]' });
+    const sys = (calls.find((c) => c.url.endsWith('/chat/completions'))!.body as { messages: { content: string }[] }).messages[0].content;
+    expect(sys).toContain('Ты сейчас в гостях в ее доме мечты (спальня, вошла хозяйка, по тайному знаку)');
+    expect(sys).toContain('слушается только хозяйку');
+    // неизвестное место — как комната разговора
+    const r2 = await talk(d, { text: 'привет', history: [], place: 'луна' });
+    expect(r2.magic).toBe('snap');
+    const sys2 = (calls.filter((c) => c.url.endsWith('/chat/completions')).at(-1)!.body as { messages: { content: string }[] }).messages[0].content;
+    expect(sys2).toContain('Ты сейчас в комнате разговора');
   });
 
   it('готовка из корзинки: пометка с продуктами, корзинка и блюда — в промпте', async () => {
@@ -442,6 +458,33 @@ describe('промпт и текст для голоса', () => {
     expect(p).toContain('Ее версия всегда верная');
     expect(p).toContain('Сам разговор не заканчивай');
     expect(p).toContain('корона');
+  });
+
+  it('дом мечты: мир из файла сервера, место и комната, волшебство', () => {
+    const base = { kidName: 'Тестия', notebook: normalizeNotebook({}), outfit: '', today: 'x', glossary: '' };
+    expect(pushokSystemPrompt(base)).not.toContain('ЕЕ ДОМ МЕЧТЫ И ЕЕ МИР');
+    const p = pushokSystemPrompt({
+      ...base,
+      world: 'Питомцы зовутся Тестушка.',
+      place: 'dream',
+      game: { spot: null, night: false, sleeping: false, mood: 'full', coins: 0, butterflies: 0, stars: 0, journal: [], dream: 'ванная, вошли без тайного знака (гость)' },
+    });
+    expect(p).toContain('ЕЕ ДОМ МЕЧТЫ И ЕЕ МИР');
+    expect(p).toContain('Тестушка');
+    expect(p).toContain('в гостях в ее доме мечты (ванная, вошли без тайного знака (гость))');
+    expect(p).toContain('[волшебство: щелчок]');
+  });
+
+  it('пометка волшебства: щелчок, прыскалка, хлопки; одна за ответ; в истории в едином виде', () => {
+    const c = extractCues('[эмоция: радость] [волшебство: щелк] [волшебство: прыскалка] Щелк!');
+    expect(c.magic).toBe('snap');
+    expect(c.emotion).toBe('joy');
+    expect(c.text.trim()).toBe('Щелк!');
+    expect(c.tags).toBe('[эмоция: радость] [волшебство: щелчок]');
+    expect(extractCues('[волшебство: хлопки] Хлоп!').magic).toBe('clap');
+    expect(extractCues('[волшебство: побрызгай] Пшш!').magic).toBe('spray');
+    expect(extractCues('[волшебство: полет] Ой').unknown).toEqual(['[волшебство: полет]']);
+    expect(extractCues('Привет').magic).toBeNull();
   });
 
   it('из ответа убираются эмодзи, ремарки и разметка', () => {

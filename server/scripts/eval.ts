@@ -18,8 +18,8 @@ interface Scenario {
   history?: [Role, string][];
   say?: string;
   event?: 'start' | 'back' | 'warn' | 'end';
-  /** Где Пушок: в комнате разговора (по умолчанию) или в домике. */
-  place?: 'talk' | 'home';
+  /** Где Пушок: в комнате разговора (по умолчанию), в домике или в доме мечты. */
+  place?: 'talk' | 'home' | 'dream';
   /** Корзинка и готовые блюда (для готовки). */
   basket?: Record<string, number>;
   dishes?: string[];
@@ -69,6 +69,7 @@ const ONLY = (process.argv[3] ?? '').split(',').map((x) => x.trim()).filter(Bool
 const picked = (id: string) => !ONLY.length || ONLY.some((w) => id.includes(w));
 const seed = normalizeNotebook(JSON.parse(readFileSync(join(data, 'seed.json'), 'utf8')));
 const glossary = readGlossary(join(data, 'glossary.txt'));
+const world = readGlossary(join(data, 'world.txt'));
 const set = JSON.parse(readFileSync(join(data, 'eval-scenarios.json'), 'utf8')) as Scenarios;
 const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
 const fill = (s: string) => s.replaceAll('{name}', kidName);
@@ -127,6 +128,7 @@ for (const s of set.scenarios.filter((x) => picked(x.id))) {
         outfit: s.outfit ?? 'корона и кофточка в полоску',
         today,
         glossary,
+        world,
         place: s.place ?? 'talk',
         basket: s.basket ?? { seeds: 1 },
         dishes: s.dishes ?? [],
@@ -139,6 +141,7 @@ for (const s of set.scenarios.filter((x) => picked(x.id))) {
   await run(s.id, s.check, msgs, cfg.openrouter.maxTokens, (t) => {
     const c = extractCues(t);
     const said = cleanForSpeech(c.text) || '(ПУСТО: размышления съели весь лимит)';
+    if (c.unknown.length) return `**непонятные пометки ${c.unknown.join(' ')}** ${c.tags} ${said}`;
     return `${c.tags ? `**${c.tags}** ` : ''}${said}`;
   });
 }

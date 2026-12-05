@@ -4,6 +4,7 @@ import type { Renderer } from '../engine/renderer';
 import { Pushok } from '../pushok/actor';
 import { dress } from '../pushok/dress';
 import { emotionScript } from '../pushok/emotion';
+import { dreamVisit } from '../game/dream';
 import { CharCanvas, type SpriteDef } from '../sprites/grid';
 import { FURN_PALETTE } from '../sprites/home-objects';
 import type { Cue, TalkPhase, TalkSession, Why } from '../talk/session';
@@ -107,6 +108,12 @@ export class TalkScene implements Scene {
   }
 
   private onCue(c: Cue) {
+    if (c.magic && dreamVisit.inside) {
+      // волшебство дома мечты: Пушок ведет туда и делает его там
+      this.talk.pendingCue = c;
+      this.g.go('dream');
+      return;
+    }
     if (c.actions.length) {
       // просят покататься с горки и т.п.: Пушок бежит в домик и делает это там (одно или два подряд)
       this.talk.pendingCue = c;
@@ -131,7 +138,8 @@ export class TalkScene implements Scene {
     const m = this.geo.MIC;
     const rb = this.restartButton(safe);
     return [
-      { id: 'btn:home', x: h.x, y: h.y, w: BTN, h: BTN, onTap: () => this.g.go('home') },
+      // пришли из дома мечты — туда и возвращаемся (дверь второй раз не нужна)
+      { id: 'btn:home', x: h.x, y: h.y, w: BTN, h: BTN, onTap: () => this.g.go(dreamVisit.inside ? 'dream' : 'home') },
       { id: 'mic', x: m.x - MIC_R, y: m.y - MIC_R, w: MIC_R * 2, h: MIC_R * 2, onTap: () => this.talk.tapMic() },
       { id: 'btn:restart', x: rb.x, y: rb.y, w: BTN, h: BTN, onTap: () => this.restart() },
     ];

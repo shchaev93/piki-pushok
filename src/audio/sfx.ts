@@ -21,7 +21,16 @@ export type SoundId =
   | 'stir'
   | 'pop'
   | 'nope'
-  | 'hold';
+  | 'hold'
+  // дом мечты
+  | 'magic'
+  | 'creak'
+  | 'snap'
+  | 'spray'
+  | 'clap'
+  | 'growl'
+  | 'bonk'
+  | 'swoosh';
 
 type Ctx = AudioContext;
 
@@ -162,6 +171,41 @@ export class Sfx {
         break;
       case 'hold':
         this.tone(330, t, 0.05, 'sine', 0.15);
+        break;
+      case 'magic':
+        // дверь сама открывается: звонкая лесенка вверх
+        [784, 988, 1175, 1568, 1976].forEach((f, i) => this.tone(f, t + i * 0.07, 0.25, 'sine', 0.28));
+        break;
+      case 'creak':
+        // дверь открылась без тайного знака: скрип и хитрое «хи-хи»
+        this.tone(180, t, 0.45, 'sawtooth', 0.12, 260);
+        [660, 880, 660, 880].forEach((f, i) => this.tone(f, t + 0.5 + i * 0.09, 0.07, 'square', 0.1));
+        break;
+      case 'snap':
+        this.hiss(t, 0.04, 3500, 0.6);
+        this.tone(1400, t, 0.05, 'square', 0.15, 900);
+        break;
+      case 'spray':
+        this.hiss(t, 0.5, 4500, 0.35);
+        this.hiss(t + 0.15, 0.5, 5500, 0.25);
+        break;
+      case 'clap':
+        this.hiss(t, 0.07, 1800, 0.7);
+        this.tone(220, t, 0.05, 'sine', 0.25);
+        break;
+      case 'growl':
+        // полотенце ворчит «зашибу и укушу»
+        this.tone(95, t, 0.5, 'sawtooth', 0.22, 75);
+        this.tone(140, t + 0.05, 0.45, 'square', 0.08, 110);
+        break;
+      case 'bonk':
+        // стук по стеклу экрана
+        this.tone(160, t, 0.18, 'sine', 0.6, 70);
+        this.hiss(t, 0.05, 1200, 0.4);
+        break;
+      case 'swoosh':
+        this.hiss(t, 0.3, 1500, 0.35);
+        this.tone(300, t, 0.3, 'sine', 0.12, 900);
         break;
     }
   }

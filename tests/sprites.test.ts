@@ -96,7 +96,9 @@ describe('Все спрайты корректны', () => {
   it('на один спрайт не больше 6 цветов + контур (кроме подложек)', () => {
     for (const [name, def] of Object.entries(sprites)) {
       const used = new Set(def.rows.join('').replace(/\./g, ''));
-      expect(used.size, name).toBeLessThanOrEqual(9);
+      // радужные вещи дома мечты: радуга — это семь цветов сама по себе
+      const rainbow = /^dream\.(window|jacuzzi|curtain|paper)$/.test(name);
+      expect(used.size, name).toBeLessThanOrEqual(rainbow ? 14 : 9);
     }
   });
 });

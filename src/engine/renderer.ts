@@ -2,6 +2,7 @@ import type { Pushok } from '../pushok/actor';
 import { PUSHOK_FRAMES } from '../sprites/pushok';
 import { bitmap, pushokBitmap, type Bitmap } from '../sprites/render';
 import type { SpriteDef } from '../sprites/grid';
+import { tintColor, tintDef, type ColorMode } from '../sprites/tint';
 import type { Layout } from './layout';
 
 /**
@@ -10,6 +11,8 @@ import type { Layout } from './layout';
  */
 export class Renderer {
   layout!: Layout;
+  /** Волшебство «щелк» в доме мечты: комнаты и вещи рисуются одним цветом (Пушок — нет). */
+  tint: ColorMode | null = null;
   constructor(readonly ctx: CanvasRenderingContext2D) {}
 
   begin(layout: Layout) {
@@ -21,7 +24,7 @@ export class Renderer {
   }
 
   rect(x: number, y: number, w: number, h: number, color: string) {
-    this.ctx.fillStyle = color;
+    this.ctx.fillStyle = this.tint ? tintColor(color, this.tint) : color;
     this.ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   }
 
@@ -30,7 +33,7 @@ export class Renderer {
   }
 
   sprite(key: string, def: SpriteDef, x: number, y: number, scale = 1) {
-    const b = bitmap(key, def);
+    const b = this.tint ? bitmap(`${key}~${this.tint}`, tintDef(def, this.tint)) : bitmap(key, def);
     if (scale === 1) this.bmp(b, x, y);
     else this.ctx.drawImage(b.canvas, Math.round(x), Math.round(y), b.w * scale, b.h * scale);
   }

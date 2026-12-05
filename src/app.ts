@@ -12,6 +12,7 @@ import { KitchenScene } from './scenes/kitchen';
 import { MusicScene } from './scenes/music';
 import { TalkScene } from './scenes/talk';
 import { HomeScene } from './scenes/home';
+import { DreamScene } from './scenes/dream';
 import { drawRotate } from './scenes/rotate';
 import type { Game, Scene, SceneId } from './scenes/scene';
 import { createAdultPanel, type AdultPanel } from './ui/adult';
@@ -106,6 +107,8 @@ export class App {
         return new MusicScene(this.game);
       case 'talk':
         return new TalkScene(this.game);
+      case 'dream':
+        return new DreamScene(this.game);
       default:
         return new HomeScene(this.game);
     }
@@ -115,11 +118,11 @@ export class App {
     this.hold = null;
     this.dragging.clear();
     this.scene.leave?.();
-    // разговор идет в комнате «Разговор», в домике и в музыкальной комнате, в остальных — пауза.
+    // разговор идет в комнате «Разговор», в домике, в музыкальной комнате и в доме мечты, в остальных — пауза.
     // Сначала разговор, потом комната: комната может сразу начать действие (горку), и оно не должно сброситься.
     const talk = this.game.talk;
     if (id === 'talk') talk.enterRoom();
-    else if (id === 'home' || id === 'music') talk.enterPlace(id);
+    else if (id === 'home' || id === 'music' || id === 'dream') talk.enterPlace(id);
     else talk.suspend();
     this.scene = this.make(id);
     this.fade = FADE_MS;
@@ -157,7 +160,7 @@ export class App {
     // разговор задремал или был на паузе (свернули игру): любое касание в комнате разговора,
     // домике или музыкальной комнате снова включает слушание — касание нужно iPhone для звука
     const talk = this.game.talk;
-    const talkPlace = this.scene.id === 'talk' || this.scene.id === 'home' || this.scene.id === 'music';
+    const talkPlace = this.scene.id === 'talk' || this.scene.id === 'home' || this.scene.id === 'music' || this.scene.id === 'dream';
     // iPhone мог усыпить голос или микрофон — касание разрешает их разбудить
     if (talkPlace) talk.wakeAudio();
     if (talk.on && talk.phase === 'idle' && talkPlace) talk.resume();

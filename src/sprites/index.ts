@@ -1,4 +1,5 @@
 import type { SpriteDef } from './grid';
+import { DREAM_ICONS, DREAM_SPRITES } from './dream';
 import { HATS } from './hats';
 import { HOME_SPRITES, SMALL_SPRITES } from './home-objects';
 import { ICONS } from './icons';
@@ -25,6 +26,8 @@ export function allSprites(): Record<string, SpriteDef> {
   add('dish', DISH_SPRITES);
   add('music', MUSIC_SPRITES);
   add('star', STAR_SPRITES);
+  add('dream', DREAM_SPRITES);
+  add('dreamIcon', DREAM_ICONS);
   out['cloud.big'] = BIG_CLOUD;
   out['butterfly.open'] = BUTTERFLY_OPEN;
   out['butterfly.folded'] = BUTTERFLY_FOLDED;

@@ -14,6 +14,8 @@ import { DISH_SPRITES, FOOD_SPRITES, ITEM_ICONS, MUSIC_SPRITES, STAR_SPRITES } f
 import { drawCoins, drawSatiety, drawTalkRing } from './ui';
 import { HOME_SPRITES, SMALL_SPRITES, type HomeSpriteId, type SmallSpriteId } from '../sprites/home-objects';
 import { ICONS } from '../sprites/icons';
+import { DREAM_ICONS } from '../sprites/dream';
+import { endDreamVisit } from '../game/dream';
 import type { SpriteDef } from '../sprites/grid';
 import { bitmap } from '../sprites/render';
 import { emotionScript } from '../pushok/emotion';
@@ -66,7 +68,7 @@ interface Particle {
   max: number;
 }
 
-type UiButton = 'talk' | 'cloud' | 'wardrobe' | 'basket' | 'music';
+type UiButton = 'talk' | 'cloud' | 'wardrobe' | 'basket' | 'music' | 'dream';
 
 export class HomeScene implements Scene {
   readonly id = 'home' as const;
@@ -85,6 +87,8 @@ export class HomeScene implements Scene {
     this.store = g.store;
     this.sfx = g.sfx;
     const store = g.store;
+    // вернулись к Пушку: визит в дом мечты закончился (в следующий раз — снова тайный знак)
+    endDreamVisit();
     this.pushok = new Pushok(() => this.sfx.play('hop'));
     const at = HOME_OBJECTS.find((o) => o.id === store.data.home.pushokAt);
     if (at) {
@@ -451,8 +455,8 @@ export class HomeScene implements Scene {
     // кнопка разговора появляется, когда родители его включили и настроили сервер
     const t = this.store.data.talk;
     const ids: UiButton[] = t.enabled && t.serverUrl && t.code
-      ? ['talk', 'cloud', 'wardrobe', 'basket', 'music']
-      : ['cloud', 'wardrobe', 'basket', 'music'];
+      ? ['talk', 'cloud', 'wardrobe', 'basket', 'music', 'dream']
+      : ['cloud', 'wardrobe', 'basket', 'music', 'dream'];
     const right = Math.floor(Math.min(safe.x1, CONFIG.scene.width + 40)) - 3;
     return ids.map((id, i) => ({ id, x: right - (ids.length - i) * 25 + 3, y: Math.ceil(safe.y0) + 3 }));
   }
@@ -513,7 +517,7 @@ export class HomeScene implements Scene {
 
   private tapButton(id: UiButton) {
     this.sfx.play('tap');
-    const to = { talk: 'talk', cloud: 'cloud', basket: 'shop', wardrobe: 'wardrobe', music: 'music' } as const;
+    const to = { talk: 'talk', cloud: 'cloud', basket: 'shop', wardrobe: 'wardrobe', music: 'music', dream: 'dream' } as const;
     // в разговор: звук и микрофон на iPhone будятся только в касании, а Пушок может сначала просыпаться
     if (id === 'talk') this.g.talk.prime();
     if (this.sleeping) {
@@ -525,7 +529,7 @@ export class HomeScene implements Scene {
     this.g.go(to[id]);
   }
 
-  private *wakeThenGo(to: 'talk' | 'cloud' | 'shop' | 'wardrobe' | 'music'): Script {
+  private *wakeThenGo(to: 'talk' | 'cloud' | 'shop' | 'wardrobe' | 'music' | 'dream'): Script {
     yield* this.wakeScript();
     this.g.go(to);
   }
@@ -880,7 +884,14 @@ export class HomeScene implements Scene {
   }
 
   private drawUi(r: Renderer, safe: { x0: number; y0: number; x1: number; y1: number }) {
-    const icons: Record<UiButton, SpriteDef> = { talk: STAR_SPRITES.talk, cloud: ICONS.cloud, wardrobe: ICONS.wardrobe, basket: ICONS.basket, music: MUSIC_SPRITES.note };
+    const icons: Record<UiButton, SpriteDef> = {
+      talk: STAR_SPRITES.talk,
+      cloud: ICONS.cloud,
+      wardrobe: ICONS.wardrobe,
+      basket: ICONS.basket,
+      music: MUSIC_SPRITES.note,
+      dream: DREAM_ICONS.door,
+    };
     for (const b of this.buttonRects(safe)) {
       const wl = this.wiggle[b.id];
       const dx = wl ? Math.round(Math.sin(wl / 40) * 1.5) : 0;

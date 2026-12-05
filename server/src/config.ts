@@ -36,6 +36,8 @@ export interface Config {
   seedFile: string;
   /** Словарик мира ребенка (личное, только на сервере). */
   glossaryFile: string;
+  /** Мир, который придумал ребенок: дом мечты, питомцы, сказки (личное, только на сервере). */
+  worldFile: string;
 }
 
 const num = (v: string | undefined, d: number) => (v && Number.isFinite(Number(v)) ? Number(v) : d);
@@ -72,5 +74,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     dataDir: env.DATA_DIR ?? './data',
     seedFile: env.SEED_FILE ?? './data/seed.json',
     glossaryFile: env.GLOSSARY_FILE ?? './data/glossary.txt',
+    worldFile: env.WORLD_FILE ?? './data/world.txt',
   };
 }
