@@ -74,6 +74,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     dataDir: env.DATA_DIR ?? './data',
     seedFile: env.SEED_FILE ?? './data/seed.json',
     glossaryFile: env.GLOSSARY_FILE ?? './data/glossary.txt',
-    worldFile: env.WORLD_FILE ?? './data/world.txt',
+    // рядом с остальными данными (в контейнере это /data, том с хоста)
+    worldFile: env.WORLD_FILE ?? `${env.DATA_DIR ?? './data'}/world.txt`,
   };
 }
