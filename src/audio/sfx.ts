@@ -30,7 +30,10 @@ export type SoundId =
   | 'clap'
   | 'growl'
   | 'bonk'
-  | 'swoosh';
+  | 'swoosh'
+  | 'laser'
+  | 'wave'
+  | 'poof';
 
 type Ctx = AudioContext;
 
@@ -206,6 +209,21 @@ export class Sfx {
       case 'swoosh':
         this.hiss(t, 0.3, 1500, 0.35);
         this.tone(300, t, 0.3, 'sine', 0.12, 900);
+        break;
+      case 'laser':
+        // лазер из глаз: «пиу-пиу»
+        this.tone(1600, t, 0.12, 'square', 0.08, 500);
+        this.tone(1300, t + 0.1, 0.12, 'square', 0.06, 400);
+        break;
+      case 'wave':
+        // волна после лазера и телепорт
+        this.tone(200, t, 0.5, 'sine', 0.3, 800);
+        [1175, 1568].forEach((f, i) => this.tone(f, t + 0.35 + i * 0.08, 0.2, 'sine', 0.2));
+        break;
+      case 'poof':
+        // превращение: пуф и искорки
+        this.hiss(t, 0.18, 2500, 0.4);
+        [988, 1319, 1760].forEach((f, i) => this.tone(f, t + 0.08 + i * 0.06, 0.15, 'triangle', 0.18));
         break;
     }
   }

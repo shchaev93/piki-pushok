@@ -81,6 +81,24 @@ export class Hostess {
     this.frame = 'base';
   }
 
+  /** Зайчик-вампир: сначала прыгает очень высоко (крылышки сложены), потом летит. */
+  jumping = false;
+  *bunnyLeap(): Script {
+    this.jumping = true;
+    try {
+      yield* tween(550, (t) => {
+        this.lift = -50 * Math.sin((t * Math.PI) / 2);
+      });
+      this.jumping = false;
+      yield* tween(700, (t) => {
+        this.lift = -50 * (1 - t);
+      });
+    } finally {
+      this.jumping = false;
+      this.lift = 0;
+    }
+  }
+
   /** Постоять в позе (щелчок, брызгает) ms миллисекунд. */
   *pose(frame: HostessFrame, ms: number): Script {
     yield* tween(ms, () => {

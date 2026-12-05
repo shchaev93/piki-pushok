@@ -1,7 +1,7 @@
 import type { SpriteDef } from './grid';
 import { DREAM_ICONS, DREAM_SPRITES } from './dream';
 import { HATS } from './hats';
-import { HOSTESS_FRAMES, WHO_ICONS } from './hostess';
+import { FORM_SPRITES, HOSTESS_COSTUME, HOSTESS_FRAMES, WHO_ICONS } from './hostess';
 import { HOME_SPRITES, SMALL_SPRITES } from './home-objects';
 import { ICONS } from './icons';
 import { BIG_CLOUD, BUTTERFLY_FOLDED, BUTTERFLY_OPEN, DISH_SPRITES, FOOD_SPRITES, GUITARS, ITEM_ICONS, MUSIC_SPRITES, STAR_SPRITES } from './items';
@@ -30,6 +30,8 @@ export function allSprites(): Record<string, SpriteDef> {
   add('dream', DREAM_SPRITES);
   add('dreamIcon', DREAM_ICONS);
   add('hostess', HOSTESS_FRAMES);
+  add('costume', HOSTESS_COSTUME);
+  add('form', FORM_SPRITES);
   add('who', WHO_ICONS);
   out['cloud.big'] = BIG_CLOUD;
   out['butterfly.open'] = BUTTERFLY_OPEN;

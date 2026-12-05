@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CLAPS_TO_RESTORE, dreamStateText, dreamVisit, endDreamVisit, nextColor, pranksOn, snap, VISITORS } from '../src/game/dream';
+import { CLAPS_TO_RESTORE, dreamStateText, dreamVisit, endDreamVisit, FORMS, nextColor, nextForm, pranksOn, snap, VISITORS } from '../src/game/dream';
 import { defaultSave, sanitize } from '../src/save/schema';
 import { allSprites } from '../src/sprites';
-import { HOSTESS_FRAMES, HOSTESS_H, HOSTESS_W } from '../src/sprites/hostess';
+import { HOSTESS_COSTUME, HOSTESS_FRAMES, HOSTESS_H, HOSTESS_W } from '../src/sprites/hostess';
 import { COLOR_MODES, tintColor, tintDef } from '../src/sprites/tint';
 
 describe('дом мечты: кто пришел', () => {
@@ -20,10 +20,27 @@ describe('дом мечты: кто пришел', () => {
   });
 
   it('хозяйка: все кадры одного размера (стоит на земле в любом кадре)', () => {
-    for (const [name, f] of Object.entries(HOSTESS_FRAMES)) {
+    for (const [name, f] of [...Object.entries(HOSTESS_FRAMES), ...Object.entries(HOSTESS_COSTUME)]) {
       expect(f.rows.length, name).toBe(HOSTESS_H);
       expect(f.rows[0].length, name).toBe(HOSTESS_W);
     }
+    expect(Object.keys(HOSTESS_COSTUME)).toEqual(Object.keys(HOSTESS_FRAMES));
+  });
+
+  it('костюм вампирши — по ее описанию: клыки белые, плащ черный с красным, без золотого ободка', () => {
+    const rows = HOSTESS_COSTUME.base.rows.join('');
+    const pal = HOSTESS_COSTUME.base.palette as Record<string, string>;
+    expect(rows).toContain('b');
+    expect(rows).toContain('r');
+    expect(rows).not.toContain('Y');
+    expect(pal.W).toBe('#FFFFFF');
+  });
+
+  it('превращения по кругу: летучая мышь → котик-вампир → зайчик-вампир → снова девочка', () => {
+    const seen = [];
+    let f = FORMS[0];
+    for (let i = 0; i < 4; i++) seen.push((f = nextForm(f)));
+    expect(seen).toEqual(['bat', 'cat', 'bunny', 'girl']);
   });
 });
 
@@ -49,8 +66,10 @@ describe('дом мечты: волшебство', () => {
     expect(dreamStateText('bath')).toBe('ванная, пришли мама или папа (вещи над ними шутят), комната прозрачная, все красное');
     dreamVisit.visitor = 'guest';
     expect(dreamStateText('bath')).toContain('пришел гость');
+    Object.assign(dreamVisit, { visitor: 'owner', color: null, clear: false, costume: true, form: 'bunny', lasered: new Set(['bath:towel', 'bath:soap']) });
+    expect(dreamStateText('bath')).toBe('ванная, пришла хозяйка (она сама), она в костюме вампирши, превратилась в зайчика-вампира, лазер из ее глаз перекрасил вещей: 2');
     endDreamVisit();
-    expect(dreamVisit).toEqual({ inside: false, visitor: 'owner', color: null, clear: false });
+    expect(dreamVisit).toEqual({ inside: false, visitor: 'owner', color: null, clear: false, costume: false, form: 'girl', lasered: new Set() });
     expect(dreamStateText('bedroom')).toBe('спальня, пришла хозяйка (она сама)');
   });
 

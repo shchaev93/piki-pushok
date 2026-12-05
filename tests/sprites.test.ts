@@ -98,9 +98,9 @@ describe('Все спрайты корректны', () => {
       const used = new Set(def.rows.join('').replace(/\./g, ''));
       // радужные вещи дома мечты: радуга — это семь цветов сама по себе
       const rainbow = /^dream\.(window|jacuzzi|curtain|paper)$/.test(name);
-      // хозяйка дома: волосы в два тона, кожа, карие глаза, щечки, платье с пояском, ободок
-      const person = /^(hostess|who)\./.test(name);
-      expect(used.size, name).toBeLessThanOrEqual(rainbow ? 14 : person ? 10 : 9);
+      // хозяйка дома: волосы в два тона, кожа, карие глаза, щечки, платье с пояском, ободок; в костюме — плащ и юбка
+      const person = /^(hostess|costume|who)\./.test(name);
+      expect(used.size, name).toBeLessThanOrEqual(rainbow ? 14 : person ? 11 : 9);
     }
   });
 });

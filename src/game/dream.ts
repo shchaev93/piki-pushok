@@ -10,6 +10,14 @@ import type { DreamRoom } from '../save/schema';
 export type Visitor = 'owner' | 'parents' | 'guest';
 export const VISITORS: readonly Visitor[] = ['owner', 'parents', 'guest'];
 
+/** Хозяйка в костюме вампирши превращается: летучая мышь, котик-вампир, зайчик-вампир. */
+export type Form = 'girl' | 'bat' | 'cat' | 'bunny';
+export const FORMS: readonly Form[] = ['girl', 'bat', 'cat', 'bunny'];
+export const nextForm = (f: Form): Form => FORMS[(FORMS.indexOf(f) + 1) % FORMS.length];
+const FORM_TEXT: Record<Form, string> = { girl: '', bat: 'летучую мышь', cat: 'котика-вампира', bunny: 'зайчика-вампира' };
+/** Для дневника и Пушка: в кого она превратилась. */
+export const formText = (f: Form) => (f === 'girl' ? 'превратилась обратно в девочку' : `превратилась в ${FORM_TEXT[f]}`);
+
 /** Текущий визит в дом мечты (живет, пока игра открыта; после перезапуска — снова дверь). */
 export const dreamVisit = {
   /** Прошли дверь: из разговора и из соседней комнаты возвращаемся сразу в комнату. */
@@ -19,6 +27,11 @@ export const dreamVisit = {
   color: null as ColorMode | null,
   /** Прыскалка: комната прозрачная. */
   clear: false,
+  /** Хозяйка в костюме вампирши и в кого превратилась. */
+  costume: false,
+  form: 'girl' as Form,
+  /** Вещи, в которые попал лазер из глаз (комната:вещь): они фиолетово-черные, пока не хлопнут три раза. */
+  lasered: new Set<string>(),
 };
 
 /** Визит закончился (вернулись в домик Пушка): в следующий раз снова дверь и обычные цвета. */
@@ -27,6 +40,9 @@ export function endDreamVisit() {
   dreamVisit.visitor = 'owner';
   dreamVisit.color = null;
   dreamVisit.clear = false;
+  dreamVisit.costume = false;
+  dreamVisit.form = 'girl';
+  dreamVisit.lasered = new Set();
 }
 
 /** Над кем шутят вещи ванной: только над мамой и папой. */
@@ -62,7 +78,7 @@ export const CLAPS_TO_RESTORE = 3;
 export const ROOM_TEXT: Record<DreamRoom, string> = { bedroom: 'спальня', bath: 'ванная' };
 
 const COLOR_TEXT: Record<ColorMode, string> = {
-  black: 'черное', white: 'белое', gray: 'серое', red: 'красное', purple: 'фиолетовое',
+  black: 'черное', white: 'белое', gray: 'серое', red: 'красное', purple: 'фиолетовое', laser: 'фиолетово-черное',
 };
 
 /** Для Пушка в разговоре: какая сейчас комната и что с ней. */
@@ -73,6 +89,9 @@ export function dreamStateText(room: DreamRoom): string {
     VISITOR_TEXT[v.visitor],
     v.clear ? 'комната прозрачная' : '',
     v.color ? `все ${COLOR_TEXT[v.color]}` : '',
+    v.costume ? 'она в костюме вампирши' : '',
+    v.form !== 'girl' ? formText(v.form) : '',
+    v.lasered.size ? `лазер из ее глаз перекрасил вещей: ${v.lasered.size}` : '',
   ]
     .filter(Boolean)
     .join(', ');

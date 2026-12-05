@@ -4,7 +4,8 @@ import type { SpriteDef } from './grid';
 // серыми, красными или фиолетовыми. Светлое остается светлым, темное темным,
 // поэтому вещи по-прежнему видны. Пушок не перекрашивается.
 
-export type ColorMode = 'black' | 'white' | 'gray' | 'red' | 'purple';
+export type ColorMode = 'black' | 'white' | 'gray' | 'red' | 'purple' | 'laser';
+/** Цвета щелчка по кругу. «laser» — не по щелчку: так красит лазер из глаз (фиолетово-черный). */
 export const COLOR_MODES: readonly ColorMode[] = ['black', 'white', 'gray', 'red', 'purple'];
 
 /** Самый темный и самый светлый цвет режима. */
@@ -14,6 +15,7 @@ const RANGE: Record<ColorMode, [string, string]> = {
   gray: ['#3C3842', '#DAD7DF'],
   red: ['#57101D', '#FF9AA6'],
   purple: ['#2C1650', '#E4CCFF'],
+  laser: ['#120A1A', '#5E3B96'],
 };
 
 const rgb = (hex: string) => {

@@ -2,7 +2,7 @@ import { CONFIG } from '../config';
 import type { Target } from '../engine/input';
 import type { Rect } from '../engine/layout';
 import type { Renderer } from '../engine/renderer';
-import { CLAPS_TO_RESTORE, dreamVisit, pranksOn, snap, VISITOR_EVENT, VISITORS, type Visitor } from '../game/dream';
+import { CLAPS_TO_RESTORE, dreamVisit, formText, nextForm, pranksOn, snap, VISITOR_EVENT, VISITORS, type Visitor } from '../game/dream';
 import { logEvent } from '../game/journal';
 import { during, Pushok, wait, type Script } from '../pushok/actor';
 import { dress } from '../pushok/dress';
@@ -11,7 +11,7 @@ import { Hostess } from '../pushok/hostess';
 import type { DreamRoom } from '../save/schema';
 import { DREAM_ICONS, DREAM_SPRITES, RAINBOW, type DreamSpriteId } from '../sprites/dream';
 import type { SpriteDef } from '../sprites/grid';
-import { HOSTESS_FRAMES, HOSTESS_H, HOSTESS_W, WHO_ICONS } from '../sprites/hostess';
+import { FORM_SPRITES, HOSTESS_COSTUME, HOSTESS_FRAMES, HOSTESS_H, HOSTESS_W, WHO_ICONS, type FormSprite } from '../sprites/hostess';
 import { tintColor } from '../sprites/tint';
 import { STAR_SPRITES } from '../sprites/items';
 import type { Action, Magic } from '../talk/api';
@@ -26,6 +26,10 @@ import { BTN, drawButton, drawHintRing, drawHomeButton, drawTalkRing, homeButton
 // (летят прямо в экран, потом отрастают). «Гость» — просто в гостях.
 // Волшебство: прыскалка — комната прозрачная, щелчок — снова видна или все одного цвета,
 // три хлопка — цвета вернулись. Все это можно попросить и голосом через Пушка.
+// Хозяйка надевает костюм вампирши (кнопка с плащом). В костюме она превращается (нажать на нее):
+// летучая мышь, котик-вампир, зайчик-вампир. Лазеры из глаз (кнопка с глазом): луч идет за пальцем,
+// вещи, в которые он попал, становятся фиолетово-черными; палец отпустили — волна, и она
+// телепортируется туда, где был палец. Три хлопка возвращают цвета и вещам после лазера.
 
 const FLOOR = 62;
 const DOOR = { x: 76, y: 8 };
@@ -121,6 +125,11 @@ export class DreamScene implements Scene {
   hostess: Hostess | null = null;
   /** У двери уже выбрали, кто пришел. */
   private picked = false;
+  /** Лазеры из глаз наготове: следующее касание экрана — луч за пальцем. */
+  laserArmed = false;
+  private beam: { x: number; y: number } | null = null;
+  private beamSound = 0;
+  private wave: { x: number; y: number; t: number } | null = null;
   private doorOpen = false;
   /** Прозрачность комнаты: 1 — видна, почти 0 — прозрачная (видно двор). */
   roomAlpha: number;
@@ -134,7 +143,7 @@ export class DreamScene implements Scene {
   private wobble = new Map<string, number>();
   private shake = 0;
   private flash = 0;
-  private beam: { color: number; shape: number; ms: number } | null = null;
+  private torch: { color: number; shape: number; ms: number } | null = null;
   private lampGlow = 0;
   private mirrorGlow = 0;
   private bathing = false;
@@ -179,6 +188,12 @@ export class DreamScene implements Scene {
   get flying() {
     return this.flyers.length;
   }
+  get costume() {
+    return dreamVisit.costume;
+  }
+  get form() {
+    return dreamVisit.form;
+  }
 
   private get things(): Thing[] {
     return this.room === 'bedroom' ? BEDROOM : BATH;
@@ -195,13 +210,17 @@ export class DreamScene implements Scene {
   }
 
   private buttons(safe: Rect) {
-    const list: { id: 'talk' | 'snap' | 'spray' | 'clap'; x: number; y: number }[] = [];
+    const list: { id: 'talk' | 'snap' | 'spray' | 'clap' | 'costume' | 'laser'; x: number; y: number }[] = [];
     let k = 0;
     if (this.g.talk.on) list.push({ id: 'talk', ...this.topRight(safe, k++) });
     if (this.stage === 'room') {
       list.push({ id: 'snap', ...this.topRight(safe, k++) });
       list.push({ id: 'spray', ...this.topRight(safe, k++) });
-      if (dreamVisit.color) list.push({ id: 'clap', ...this.topRight(safe, k++) });
+      if (dreamVisit.color || dreamVisit.lasered.size) list.push({ id: 'clap', ...this.topRight(safe, k++) });
+      if (this.hostess) {
+        list.push({ id: 'costume', ...this.topRight(safe, k++) });
+        if (dreamVisit.costume && dreamVisit.form === 'girl') list.push({ id: 'laser', ...this.topRight(safe, k++) });
+      }
     }
     return list;
   }
@@ -211,23 +230,33 @@ export class DreamScene implements Scene {
     const h = homeButton(safe);
     list.push({ id: 'btn:home', x: h.x, y: h.y, w: BTN, h: BTN, onTap: () => this.goHome() });
     for (const b of this.buttons(safe)) {
-      list.push({ id: `btn:${b.id}`, x: b.x, y: b.y, w: BTN, h: BTN, onTap: () => (b.id === 'talk' ? this.g.go('talk') : this.magic(b.id)) });
+      const id = b.id;
+      const onTap =
+        id === 'talk' ? () => this.g.go('talk') : id === 'costume' ? () => this.toggleCostume() : id === 'laser' ? () => this.armLaser() : () => this.magic(id);
+      list.push({ id: `btn:${id}`, x: b.x, y: b.y, w: BTN, h: BTN, onTap });
     }
-    const p = this.pushok;
-    list.push({ id: 'pushok', x: p.x - 9, y: p.y - 17, w: 18, h: 18, onTap: () => this.tapPushok() });
-    const k = this.hostess;
-    if (k) list.push({ id: 'hostess', x: k.x - HOSTESS_W / 2, y: k.y - HOSTESS_H, w: HOSTESS_W, h: HOSTESS_H, onTap: () => this.tapHostess() });
+    // лазер наготове: все остальное касание — луч (его ловит pointerDown)
+    if (this.laserArmed) return list;
     if (this.stage === 'door') {
       if (!this.picked) {
         for (const v of VISITORS) list.push({ id: `who:${v}`, x: WHO_X[v], y: WHO_Y, w: BTN, h: BTN, onTap: () => this.pick(v) });
       }
-      return list;
+    } else {
+      const d = ROOM_DOOR[this.room];
+      list.push({ id: `door:${d.to}`, x: d.x, y: d.y, w: 22, h: 40, onTap: () => this.goRoom(d.to) });
+      for (const t of this.things) {
+        const { w, h: hh } = sz(t.sprite);
+        list.push({ id: `obj:${t.id}`, x: t.x, y: t.y, w, h: hh, onTap: () => this.tapThing(t.id) });
+      }
     }
-    const d = ROOM_DOOR[this.room];
-    list.push({ id: `door:${d.to}`, x: d.x, y: d.y, w: 22, h: 40, onTap: () => this.goRoom(d.to) });
-    for (const t of this.things) {
-      const { w, h: hh } = sz(t.sprite);
-      list.push({ id: `obj:${t.id}`, x: t.x, y: t.y, w, h: hh, onTap: () => this.tapThing(t.id) });
+    // Пушок и хозяйка — поверх вещей (она часто стоит на ковре)
+    const p = this.pushok;
+    list.push({ id: 'pushok', x: p.x - 9, y: p.y - 17, w: 18, h: 18, onTap: () => this.tapPushok() });
+    const k = this.hostess;
+    if (k) {
+      // превращения летают повыше
+      const up = dreamVisit.form === 'girl' ? 0 : 12;
+      list.push({ id: 'hostess', x: k.x - 8, y: k.y - HOSTESS_H - up, w: 17, h: HOSTESS_H, onTap: () => this.tapHostess() });
     }
     return list;
   }
@@ -323,7 +352,7 @@ export class DreamScene implements Scene {
       }
       case 'flashlight':
         this.g.sfx.play('pop');
-        this.beam = { color: this.beam ? (this.beam.color + 1) % BEAM.length : 0, shape: this.beam ? (this.beam.shape + 1) % SHAPES.length : 0, ms: 4000 };
+        this.torch = { color: this.torch ? (this.torch.color + 1) % BEAM.length : 0, shape: this.torch ? (this.torch.shape + 1) % SHAPES.length : 0, ms: 4000 };
         return;
       case 'lantern':
         this.g.sfx.play('catch');
@@ -372,10 +401,119 @@ export class DreamScene implements Scene {
 
   private tapHostess() {
     const k = this.hostess!;
+    if (dreamVisit.costume) return this.transform();
     if (k.busy) return;
     this.g.sfx.play('joy');
     k.run('joy', k.joy(2, 4));
     this.particles.spawn('heart', k.x, k.y - HOSTESS_H - 2, 0, -12, 800);
+  }
+
+  // ---------- костюм вампирши, превращения, лазеры из глаз ----------
+
+  private toggleCostume() {
+    const k = this.hostess;
+    if (!k) return;
+    dreamVisit.costume = !dreamVisit.costume;
+    dreamVisit.form = 'girl';
+    this.laserArmed = false;
+    this.g.sfx.play('poof');
+    for (let i = 0; i < 10; i++) this.particles.spawn('sparkle', k.x + (Math.random() - 0.5) * 20, k.y - Math.random() * 28, (Math.random() - 0.5) * 20, -10, 700);
+    this.g.store.update((s) => logEvent(s, dreamVisit.costume ? 'она надела костюм вампирши' : 'она сняла костюм вампирши'));
+    k.run('joy', k.joy(1, 3));
+  }
+
+  /** В костюме: девочка → летучая мышь → котик-вампир → зайчик-вампир → девочка. */
+  transform() {
+    const k = this.hostess!;
+    const next = nextForm(dreamVisit.form);
+    dreamVisit.form = next;
+    this.laserArmed = false;
+    this.g.sfx.play('poof');
+    for (let i = 0; i < 12; i++) this.particles.spawn('sparkle', k.x + (Math.random() - 0.5) * 22, k.y - 6 - Math.random() * 24, (Math.random() - 0.5) * 30, -14, 700);
+    this.g.store.update((s) => logEvent(s, `в костюме вампирши она ${formText(next)}`));
+    k.run(next === 'bunny' ? 'leap' : null, next === 'bunny' ? k.bunnyLeap() : wait(0));
+  }
+
+  private armLaser() {
+    if (!this.hostess || !dreamVisit.costume || dreamVisit.form !== 'girl') return;
+    this.laserArmed = !this.laserArmed;
+    this.g.sfx.play(this.laserArmed ? 'laser' : 'tap');
+  }
+
+  /** Откуда идет лазер: из глаз хозяйки. */
+  private eyes() {
+    const k = this.hostess!;
+    return { x: k.x, y: k.y + k.lift - 20 };
+  }
+
+  pointerDown(x: number, y: number): boolean {
+    if (!this.laserArmed || !this.hostess) return false;
+    this.beam = { x, y };
+    this.beamSound = 0;
+    this.hostess.run(null, wait(0));
+    this.laserHit(x, y);
+    return true;
+  }
+
+  pointerMove(x: number, y: number) {
+    if (!this.beam) return;
+    this.beam = { x, y };
+    this.laserHit(x, y);
+  }
+
+  pointerUp(x: number, y: number) {
+    if (!this.beam) return;
+    this.beam = null;
+    this.laserArmed = false;
+    const k = this.hostess!;
+    // после лазера — волна, и она телепортируется туда, где был палец
+    this.wave = { x: k.x, y: k.y - 14, t: 0 };
+    this.g.sfx.play('wave');
+    this.g.talk.rec.hold(1500);
+    const tx = Math.max(14, Math.min(178, x));
+    const ty = Math.max(76, Math.min(100, y));
+    this.later(450, () => {
+      for (let i = 0; i < 8; i++) this.particles.spawn('sparkle', k.x + (Math.random() - 0.5) * 16, k.y - Math.random() * 26, 0, -12, 500);
+      k.x = tx;
+      k.y = ty;
+      this.particles.burst(tx, ty - 14, 10);
+      this.teleports++;
+    });
+    this.g.store.update((s) => logEvent(s, 'лазер из ее глаз перекрасил вещи, потом пошла волна, и она телепортировалась'));
+  }
+
+  /** Сколько раз телепортировалась (для тестов). */
+  teleports = 0;
+  get laseredCount() {
+    return dreamVisit.lasered.size;
+  }
+
+  /** Луч от глаз до пальца: вещи на его пути становятся фиолетово-черными. */
+  private laserHit(x: number, y: number) {
+    const e = this.eyes();
+    const n = Math.max(1, Math.ceil(Math.hypot(x - e.x, y - e.y) / 2));
+    for (let i = 0; i <= n; i++) {
+      const px = e.x + ((x - e.x) * i) / n;
+      const py = e.y + ((y - e.y) * i) / n;
+      for (const t of this.things) {
+        const key = `${this.room}:${t.id}`;
+        if (dreamVisit.lasered.has(key) || this.gone.has(t.id)) continue;
+        const { w, h } = sz(t.sprite);
+        if (px >= t.x && px < t.x + w && py >= t.y && py < t.y + h) {
+          dreamVisit.lasered.add(key);
+          for (let j = 0; j < 5; j++) this.particles.spawn('sparkle', px, py, (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30, 500);
+        }
+      }
+    }
+  }
+
+  /** Вещь под лазером рисуется фиолетово-черной. */
+  private tinted(r: Renderer, id: string, f: () => void) {
+    if (!dreamVisit.lasered.has(`${this.room}:${id}`)) return f();
+    const prev = r.tint;
+    r.tint = 'laser';
+    f();
+    r.tint = prev;
   }
 
   private *hostessMirror(k: Hostess): Script {
@@ -585,11 +723,12 @@ export class DreamScene implements Scene {
       k.run('magic', k.pose('clap', 220));
       this.particles.burst(k.x, k.y - 14, 3);
     } else this.particles.burst(this.pushok.x, this.pushok.y - 20, 3);
-    if (!dreamVisit.color) return;
+    if (!dreamVisit.color && !dreamVisit.lasered.size) return;
     this.claps++;
     if (this.claps >= CLAPS_TO_RESTORE) {
       this.claps = 0;
       dreamVisit.color = null;
+      dreamVisit.lasered.clear();
       this.g.sfx.play('joy');
       this.g.store.update((s) => logEvent(s, 'три хлопка: цвета в доме мечты вернулись'));
     }
@@ -671,6 +810,11 @@ export class DreamScene implements Scene {
     this.time += dt;
     this.pushok.update(dt);
     this.hostess?.update(dt);
+    if (this.wave && (this.wave.t += dt) > 700) this.wave = null;
+    if (this.beam && (this.beamSound -= dt) <= 0) {
+      this.beamSound = 260;
+      this.g.sfx.play('laser');
+    }
     this.particles.update(dt);
     for (const t of [...this.timers]) {
       t.ms -= dt;
@@ -706,7 +850,7 @@ export class DreamScene implements Scene {
     this.lampGlow = Math.max(0, this.lampGlow - dt);
     this.mirrorGlow = Math.max(0, this.mirrorGlow - dt);
     this.paperOut = Math.max(0, this.paperOut - dt);
-    if (this.beam && (this.beam.ms -= dt) <= 0) this.beam = null;
+    if (this.torch && (this.torch.ms -= dt) <= 0) this.torch = null;
     // волшебный фонарь в ванной: если подойти, ярко светит
     if (this.room === 'bath' && this.pushok.x < 74 && this.lampGlow < 400) this.lampGlow = 400;
     const target = dreamVisit.clear ? 0.12 : 1;
@@ -732,6 +876,7 @@ export class DreamScene implements Scene {
     if (this.stage === 'door') this.drawDoorStage(r);
     else this.drawRoom(r);
     r.tint = null;
+    this.drawLaser(r);
     this.particles.draw(r);
     this.drawFlyers(r);
     c.restore();
@@ -789,8 +934,19 @@ export class DreamScene implements Scene {
     const k = this.hostess;
     const drawK = () => {
       if (!k) return;
-      const f = k.displayFrame;
-      r.sprite(`hostess.${f}`, HOSTESS_FRAMES[f], Math.round(k.x) - Math.floor(HOSTESS_W / 2), Math.round(k.y + k.lift) - HOSTESS_H);
+      const form = dreamVisit.form;
+      if (form === 'girl') {
+        const f = this.laserArmed ? 'laser' : k.displayFrame;
+        const set = dreamVisit.costume ? HOSTESS_COSTUME : HOSTESS_FRAMES;
+        r.sprite(`${dreamVisit.costume ? 'costume' : 'hostess'}.${f}`, set[f], Math.round(k.x) - Math.floor(HOSTESS_W / 2), Math.round(k.y + k.lift) - HOSTESS_H);
+        return;
+      }
+      // превращения летают: тень на полу, машут крыльями
+      const key: FormSprite = form === 'bunny' && k.jumping ? 'bunnyJump' : (`${form}${Math.floor(this.time / 150) % 2 ? 1 : 2}` as FormSprite);
+      const def = FORM_SPRITES[key];
+      const hover = k.jumping ? 0 : -12 + Math.round(Math.sin(this.time / 260) * 2);
+      r.rect(Math.round(k.x) - 5, Math.round(k.y) - 1, 10, 2, 'rgba(46,34,54,0.25)');
+      r.sprite(`form.${key}`, def, Math.round(k.x) - Math.floor(def.rows[0].length / 2), Math.round(k.y + k.lift + hover) - def.rows.length);
     };
     if (k && k.y > this.pushok.y) {
       r.pushok(this.pushok);
@@ -830,6 +986,10 @@ export class DreamScene implements Scene {
   }
 
   private drawThing(r: Renderer, t: Thing, sprite: DreamSpriteId = t.sprite) {
+    this.tinted(r, t.id, () => this.drawThingAs(r, t, sprite));
+  }
+
+  private drawThingAs(r: Renderer, t: Thing, sprite: DreamSpriteId) {
     if (this.gone.has(t.id)) {
       const left = this.gone.get(t.id)!;
       if (left > REGROW_MS) return;
@@ -852,9 +1012,11 @@ export class DreamScene implements Scene {
   private drawBedroom(r: Renderer) {
     const curtain = DREAM_SPRITES.curtain;
     const win = this.thing('window');
-    r.sprite('dream.window', DREAM_SPRITES.window, win.x, win.y);
-    r.sprite('dream.curtain', curtain, win.x - 8, win.y - 2);
-    r.sprite('dream.curtain', curtain, win.x + 36, win.y - 2);
+    this.tinted(r, 'window', () => {
+      r.sprite('dream.window', DREAM_SPRITES.window, win.x, win.y);
+      r.sprite('dream.curtain', curtain, win.x - 8, win.y - 2);
+      r.sprite('dream.curtain', curtain, win.x + 36, win.y - 2);
+    });
     r.rect(win.x - 10, win.y - 3, 58, 2, '#D9A21E'); // золотой карниз
     for (const id of ['wardrobeMorning', 'wardrobeEvening', 'carpet', 'flashlight']) this.drawThing(r, this.thing(id));
     // зеркало-сердечко с белыми лампочками, как в салоне
@@ -867,9 +1029,9 @@ export class DreamScene implements Scene {
       r.rect(m.x + bx, m.y + by, 1, 1, on ? '#FFFFFF' : '#CBD2DE');
     });
     // фонарик: луч любого цвета и силуэт на стене
-    if (this.beam) {
+    if (this.torch) {
       const f = this.thing('flashlight');
-      const color = BEAM[this.beam.color];
+      const color = BEAM[this.torch.color];
       r.ctx.save();
       r.ctx.globalAlpha *= 0.35;
       r.ctx.fillStyle = color;
@@ -881,7 +1043,7 @@ export class DreamScene implements Scene {
       r.ctx.closePath();
       r.ctx.fill();
       r.ctx.restore();
-      const shape = SHAPES[this.beam.shape];
+      const shape = SHAPES[this.torch.shape];
       shape.forEach((row, y) =>
         [...row].forEach((ch, x) => {
           if (ch === 'X') r.rect(f.x - 10 + x * 2, 12 + y * 2, 2, 2, color);
@@ -915,7 +1077,9 @@ export class DreamScene implements Scene {
     this.drawThing(r, j);
     r.sprite('dream.tap', DREAM_SPRITES.tap, j.x + 46, j.y - 6);
     const t = this.thing('toilet');
-    r.sprite(this.wobble.has('toiletLid') ? 'dream.toiletLid' : 'dream.toilet', this.wobble.has('toiletLid') ? DREAM_SPRITES.toiletLid : DREAM_SPRITES.toilet, t.x, t.y);
+    this.tinted(r, 'toilet', () =>
+      r.sprite(this.wobble.has('toiletLid') ? 'dream.toiletLid' : 'dream.toilet', this.wobble.has('toiletLid') ? DREAM_SPRITES.toiletLid : DREAM_SPRITES.toilet, t.x, t.y),
+    );
     const p = this.thing('paper');
     this.drawThing(r, p);
     if (this.paperOut > 0) {
@@ -926,10 +1090,10 @@ export class DreamScene implements Scene {
     }
     r.sprite('dream.shelf', DREAM_SPRITES.shelf, 144, 38);
     const paste = this.thing('paste');
-    if (this.regrow.has('pasteCap')) r.sprite('dream.pasteOpen', DREAM_SPRITES.pasteOpen, paste.x, paste.y);
+    if (this.regrow.has('pasteCap')) this.tinted(r, 'paste', () => r.sprite('dream.pasteOpen', DREAM_SPRITES.pasteOpen, paste.x, paste.y));
     else this.drawThing(r, paste);
     const brush = this.thing('brush');
-    if (this.brushing) r.sprite('dream.standEmpty', DREAM_SPRITES.standEmpty, brush.x, brush.y);
+    if (this.brushing) this.tinted(r, 'brush', () => r.sprite('dream.standEmpty', DREAM_SPRITES.standEmpty, brush.x, brush.y));
     else this.drawThing(r, brush);
     this.drawThing(r, this.thing('spray'));
     this.drawThing(r, this.thing('soap'));
@@ -967,6 +1131,44 @@ export class DreamScene implements Scene {
     }
   }
 
+  /** Фиолетово-черный луч из глаз и волна после него. */
+  private drawLaser(r: Renderer) {
+    const c = r.ctx;
+    if (this.beam && this.hostess) {
+      const e = this.eyes();
+      c.save();
+      c.lineCap = 'round';
+      for (const [w, color] of [[3, '#2E2236'], [1.5, '#9466D6']] as const) {
+        c.strokeStyle = color;
+        c.lineWidth = w;
+        for (const dx of [-2, 2]) {
+          c.beginPath();
+          c.moveTo(e.x + dx, e.y);
+          c.lineTo(this.beam.x, this.beam.y);
+          c.stroke();
+        }
+      }
+      c.fillStyle = '#9466D6';
+      c.beginPath();
+      c.arc(this.beam.x, this.beam.y, 3 + (Math.floor(this.time / 80) % 2), 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+    if (this.wave) {
+      const k = this.wave.t / 700;
+      c.save();
+      c.globalAlpha = 1 - k;
+      c.strokeStyle = '#7B4FC0';
+      c.lineWidth = 3;
+      for (const rad of [k * 70, k * 45]) {
+        c.beginPath();
+        c.arc(this.wave.x, this.wave.y, Math.max(1, rad), 0, Math.PI * 2);
+        c.stroke();
+      }
+      c.restore();
+    }
+  }
+
   private drawUi(r: Renderer) {
     const safe = r.layout.safe;
     drawHomeButton(r, safe);
@@ -982,6 +1184,8 @@ export class DreamScene implements Scene {
       if (b.id === 'talk') {
         drawButton(r, b, 'btn.talk', STAR_SPRITES.talk);
         drawTalkRing(r, b.x + 11, b.y + 11, this.g.talk, this.time);
+      } else if (b.id === 'costume' || b.id === 'laser') {
+        drawButton(r, b, `who.${b.id}`, WHO_ICONS[b.id], 0, b.id === 'laser' && this.laserArmed);
       } else drawButton(r, b, `dreamIcon.${b.id}`, DREAM_ICONS[b.id], 0, b.id === 'clap');
     }
   }

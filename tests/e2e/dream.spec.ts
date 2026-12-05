@@ -17,6 +17,11 @@ type Scene = {
   flying?: number;
   pushok?: { busy: string | null };
   hostess?: { busy: string | null } | null;
+  costume?: boolean;
+  form?: string;
+  laserArmed?: boolean;
+  laseredCount?: number;
+  teleports?: number;
 };
 type Dbg = { app: { frames: number; scene: Scene; targetCss(id: string): { x: number; y: number } | null } };
 
@@ -28,6 +33,7 @@ const scene = (page: Page) =>
       id: s.id, stage: s.stage, room: s.room, roomAlpha: s.roomAlpha, pranks: s.pranks, visitor: s.visitor,
       color: s.color, clear: s.clear, flying: s.flying, busy: s.pushok?.busy ?? null,
       hostess: s.hostess ? { busy: s.hostess.busy } : null,
+      costume: s.costume, form: s.form, laserArmed: s.laserArmed, laseredCount: s.laseredCount, teleports: s.teleports,
     };
   });
 const tap = async (page: Page, id: string) => {
@@ -201,4 +207,43 @@ test('дом мечты: Пушок слышит просьбу «щелкни»
   const last = talks[1] as { place: string; game: { dream?: string } };
   expect(last.place).toBe('dream');
   expect(last.game.dream).toContain('спальня');
+});
+
+test('дом мечты: костюм вампирши, превращения, лазер из глаз пальцем — волна и телепорт', async ({ page }, info) => {
+  await start(page);
+  await enter(page, 'owner');
+  await tap(page, 'btn:costume');
+  await expect.poll(async () => (await scene(page)).costume).toBe(true);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-dream-costume.png` });
+  // превращения: нажать на нее
+  for (const f of ['bat', 'cat', 'bunny']) {
+    await tap(page, 'hostess');
+    await expect.poll(async () => (await scene(page)).form).toBe(f);
+    await page.waitForTimeout(f === 'bunny' ? 300 : 500);
+    await page.screenshot({ path: `${SHOTS}/${info.project.name}-dream-form-${f}.png` });
+  }
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-dream-form-bunny-fly.png` });
+  await tap(page, 'hostess');
+  await expect.poll(async () => (await scene(page)).form).toBe('girl');
+  // лазер: луч ведут пальцем от шкафа к окну; отпустили — волна и телепорт
+  const from = await page.evaluate(() => (window as unknown as { __piki: Dbg }).__piki.app.targetCss('obj:wardrobeMorning'));
+  const to = await page.evaluate(() => (window as unknown as { __piki: Dbg }).__piki.app.targetCss('obj:window'));
+  await tap(page, 'btn:laser');
+  await expect.poll(async () => (await scene(page)).laserArmed).toBe(true);
+  await page.mouse.move(from!.x, from!.y);
+  await page.mouse.down();
+  await page.mouse.move(to!.x, to!.y, { steps: 8 });
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-dream-laser.png` });
+  await page.mouse.up();
+  await expect.poll(async () => (await scene(page)).teleports, { timeout: 3000 }).toBe(1);
+  expect((await scene(page)).laseredCount).toBeGreaterThanOrEqual(2);
+  expect((await scene(page)).laserArmed).toBe(false);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-dream-lasered.png` });
+  // три хлопка возвращают цвета и вещам после лазера
+  for (let i = 0; i < 3; i++) await tap(page, 'btn:clap');
+  await expect.poll(async () => (await scene(page)).laseredCount).toBe(0);
 });
