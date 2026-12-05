@@ -1,26 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { CLAPS_TO_RESTORE, dreamStateText, dreamVisit, endDreamVisit, nextColor, signResult, snap } from '../src/game/dream';
+import { CLAPS_TO_RESTORE, dreamStateText, dreamVisit, endDreamVisit, nextColor, pranksOn, snap, VISITORS } from '../src/game/dream';
 import { defaultSave, sanitize } from '../src/save/schema';
 import { allSprites } from '../src/sprites';
+import { HOSTESS_FRAMES, HOSTESS_H, HOSTESS_W } from '../src/sprites/hostess';
 import { COLOR_MODES, tintColor, tintDef } from '../src/sprites/tint';
 
-describe('дом мечты: тайный знак', () => {
-  it('первый раз знак задумывается; верный — хозяйка; другой порядок — гость', () => {
-    expect(signResult(null, [1, 2, 3])).toBe('new');
-    expect(signResult([0, 3, 1], [0, 3, 1])).toBe('owner');
-    expect(signResult([0, 3, 1], [1, 3, 0])).toBe('guest');
-    expect(signResult([0, 3, 1], [0, 3])).toBe('guest');
+describe('дом мечты: кто пришел', () => {
+  it('у двери три варианта; вещи шутят только над мамой и папой', () => {
+    expect(VISITORS).toEqual(['owner', 'parents', 'guest']);
+    expect(VISITORS.filter(pranksOn)).toEqual(['parents']);
   });
 
-  it('сохранение: знак из 3 клубничек 0..3, иначе «не задуман»; комната по умолчанию — спальня', () => {
+  it('сохранение: только комната (по умолчанию спальня); старый тайный знак 0.18 отбрасывается', () => {
     const now = Date.now();
-    expect(defaultSave(now).dream).toEqual({ sign: null, room: 'bedroom' });
-    expect(sanitize({ dream: { sign: [0, 3, 2], room: 'bath' } }, now).dream).toEqual({ sign: [0, 3, 2], room: 'bath' });
-    expect(sanitize({ dream: { sign: [0, 4, 2] } }, now).dream.sign).toBeNull();
-    expect(sanitize({ dream: { sign: [0, 1] } }, now).dream.sign).toBeNull();
-    expect(sanitize({ dream: { sign: 'abc', room: 'кухня' } }, now).dream).toEqual({ sign: null, room: 'bedroom' });
-    // старое сохранение без дома мечты
-    expect(sanitize({}, now).dream).toEqual({ sign: null, room: 'bedroom' });
+    expect(defaultSave(now).dream).toEqual({ room: 'bedroom' });
+    expect(sanitize({ dream: { sign: [0, 3, 2], room: 'bath' } }, now).dream).toEqual({ room: 'bath' });
+    expect(sanitize({ dream: { room: 'кухня' } }, now).dream).toEqual({ room: 'bedroom' });
+    expect(sanitize({}, now).dream).toEqual({ room: 'bedroom' });
+  });
+
+  it('хозяйка: все кадры одного размера (стоит на земле в любом кадре)', () => {
+    for (const [name, f] of Object.entries(HOSTESS_FRAMES)) {
+      expect(f.rows.length, name).toBe(HOSTESS_H);
+      expect(f.rows[0].length, name).toBe(HOSTESS_W);
+    }
   });
 });
 
@@ -42,11 +45,13 @@ describe('дом мечты: волшебство', () => {
 
   it('хлопков для возврата цветов — три; конец визита сбрасывает все', () => {
     expect(CLAPS_TO_RESTORE).toBe(3);
-    Object.assign(dreamVisit, { inside: true, visitor: 'guest', color: 'red', clear: true });
-    expect(dreamStateText('bath')).toBe('ванная, вошли без тайного знака (гость), комната прозрачная, все красное');
+    Object.assign(dreamVisit, { inside: true, visitor: 'parents', color: 'red', clear: true });
+    expect(dreamStateText('bath')).toBe('ванная, пришли мама или папа (вещи над ними шутят), комната прозрачная, все красное');
+    dreamVisit.visitor = 'guest';
+    expect(dreamStateText('bath')).toContain('пришел гость');
     endDreamVisit();
     expect(dreamVisit).toEqual({ inside: false, visitor: 'owner', color: null, clear: false });
-    expect(dreamStateText('bedroom')).toBe('спальня, вошла хозяйка, по тайному знаку');
+    expect(dreamStateText('bedroom')).toBe('спальня, пришла хозяйка (она сама)');
   });
 
   it('перекраска: каждый цвет каждого спрайта уходит в цвет режима, светлое светлее темного', () => {

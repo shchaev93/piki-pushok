@@ -87,7 +87,7 @@ export class HomeScene implements Scene {
     this.store = g.store;
     this.sfx = g.sfx;
     const store = g.store;
-    // вернулись к Пушку: визит в дом мечты закончился (в следующий раз — снова тайный знак)
+    // вернулись к Пушку: визит в дом мечты закончился (в следующий раз — снова дверь)
     endDreamVisit();
     this.pushok = new Pushok(() => this.sfx.play('hop'));
     const at = HOME_OBJECTS.find((o) => o.id === store.data.home.pushokAt);

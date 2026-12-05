@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 
-// Дом мечты: тайный знак на двери, спальня и ванная, волшебство, шутки над гостем.
+// Дом мечты: у двери выбирают, кто пришел; спальня и ванная, хозяйка, волшебство, шутки над мамой и папой.
 
 const SHOTS = 'test-results/screens';
 const SERVER = 'https://pushok.test';
@@ -16,6 +16,7 @@ type Scene = {
   clear?: boolean;
   flying?: number;
   pushok?: { busy: string | null };
+  hostess?: { busy: string | null } | null;
 };
 type Dbg = { app: { frames: number; scene: Scene; targetCss(id: string): { x: number; y: number } | null } };
 
@@ -26,6 +27,7 @@ const scene = (page: Page) =>
     return {
       id: s.id, stage: s.stage, room: s.room, roomAlpha: s.roomAlpha, pranks: s.pranks, visitor: s.visitor,
       color: s.color, clear: s.clear, flying: s.flying, busy: s.pushok?.busy ?? null,
+      hostess: s.hostess ? { busy: s.hostess.busy } : null,
     };
   });
 const tap = async (page: Page, id: string) => {
@@ -35,10 +37,10 @@ const tap = async (page: Page, id: string) => {
 };
 const save = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('piki-pushok.save')!));
 
-/** Сохранение с уже задуманным знаком (или без него) и, если нужно, с настроенным разговором. */
-async function start(page: Page, sign: number[] | null, talk: Record<string, unknown> = {}) {
+/** Сохранение (дом мечты — в спальне) и, если нужно, с настроенным разговором. */
+async function start(page: Page, talk: Record<string, unknown> = {}) {
   await page.addInitScript(
-    ([sign, talk]) => {
+    (talk) => {
       if (sessionStorage.getItem('__seeded')) return;
       sessionStorage.setItem('__seeded', '1');
       const now = Date.now();
@@ -48,39 +50,41 @@ async function start(page: Page, sign: number[] | null, talk: Record<string, unk
           version: 2, createdAt: now, coins: 0, butterfliesTotal: 0, satiety: { value: 100, at: now },
           stars: { count: 5, seen: 5, log: [] },
           talk: { enabled: true, serverUrl: '', code: '', day: '', usedMs: 0, extraMs: 0, warned: false, notebook: null, history: [], ...talk },
-          dream: { sign, room: 'bedroom' },
+          dream: { room: 'bedroom' },
         }),
       );
     },
-    [sign, talk] as const,
+    talk,
   );
   await page.goto('./?nohint');
   await ready(page);
 }
 
-async function enter(page: Page, berries: number[]) {
+async function enter(page: Page, who: 'owner' | 'parents' | 'guest') {
   await tap(page, 'btn:dream');
   await expect.poll(async () => (await scene(page)).stage).toBe('door');
-  for (const b of berries) await tap(page, `berry:${b}`);
+  await tap(page, `who:${who}`);
   await expect.poll(async () => (await scene(page)).stage, { timeout: 6000 }).toBe('room');
 }
 
-test('дом мечты: первый вход — знак задумывается сам, дверь открывается, спальня и ванная', async ({ page }, info) => {
-  await start(page, null);
+test('дом мечты: пришла «я» — дверь открывается сама, хозяйка в спальне и ванной', async ({ page }, info) => {
+  await start(page);
   await tap(page, 'btn:dream');
   await expect.poll(async () => (await scene(page)).stage).toBe('door');
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-dream-door.png` });
-  for (const b of [2, 0, 3]) await tap(page, `berry:${b}`);
+  await tap(page, 'who:owner');
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-dream-door-owner.png` });
   await expect.poll(async () => (await scene(page)).stage, { timeout: 6000 }).toBe('room');
-  expect((await save(page)).dream.sign).toEqual([2, 0, 3]);
   expect((await scene(page)).visitor).toBe('owner');
+  expect((await scene(page)).hostess).not.toBeNull();
   expect((await scene(page)).room).toBe('bedroom');
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-dream-bedroom.png` });
-  // зеркало, ковер, фонарик
+  // зеркало-сердечко — хозяйкино: к нему идет она; фонарик
   await tap(page, 'obj:mirror');
-  await expect.poll(async () => (await scene(page)).busy).toBe('mirror');
+  await expect.poll(async () => (await scene(page)).hostess?.busy).toBe('mirror');
   await tap(page, 'obj:flashlight');
   await page.waitForTimeout(600);
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-dream-bedroom-mirror.png` });
@@ -88,6 +92,7 @@ test('дом мечты: первый вход — знак задумывает
   await tap(page, 'door:bath');
   await expect.poll(async () => (await scene(page)).room, { timeout: 6000 }).toBe('bath');
   await page.waitForTimeout(400);
+  expect((await scene(page)).hostess).not.toBeNull();
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-dream-bath.png` });
   // с хозяйкой вещи добрые: полотенце не шутит, Пушок вытирается
   await tap(page, 'obj:towel');
@@ -105,10 +110,11 @@ test('дом мечты: первый вход — знак задумывает
   expect((await save(page)).dream.room).toBe('bath');
 });
 
-test('дом мечты: без тайного знака вошел гость — вещи в ванной шутят и отрастают', async ({ page }, info) => {
-  await start(page, [0, 1, 2]);
-  await enter(page, [3, 3, 3]);
-  expect((await scene(page)).visitor).toBe('guest');
+test('дом мечты: пришли мама или папа — вещи в ванной шутят и отрастают', async ({ page }, info) => {
+  await start(page);
+  await enter(page, 'parents');
+  expect((await scene(page)).visitor).toBe('parents');
+  expect((await scene(page)).hostess).toBeNull();
   await tap(page, 'door:bath');
   await expect.poll(async () => (await scene(page)).room, { timeout: 6000 }).toBe('bath');
   await tap(page, 'obj:paper');
@@ -127,12 +133,28 @@ test('дом мечты: без тайного знака вошел гость 
   await expect.poll(async () => (await scene(page)).pranks).toBe(3);
 });
 
-test('дом мечты: тайный знак верный — хозяйка; щелчок, три хлопка, прыскалка', async ({ page }, info) => {
-  await start(page, [0, 1, 2]);
-  await enter(page, [0, 1, 2]);
+test('дом мечты: пришел гость — вещи не шутят', async ({ page }) => {
+  await start(page);
+  await enter(page, 'guest');
+  expect((await scene(page)).visitor).toBe('guest');
+  await tap(page, 'door:bath');
+  await expect.poll(async () => (await scene(page)).room, { timeout: 6000 }).toBe('bath');
+  await tap(page, 'obj:paper');
+  await tap(page, 'obj:towel');
+  await expect.poll(async () => (await scene(page)).busy).toBe('towel');
+  expect((await scene(page)).pranks).toBe(0);
+  expect((await scene(page)).flying).toBe(0);
+});
+
+test('дом мечты: хозяйка колдует сама — щелчок, три хлопка, прыскалка', async ({ page }, info) => {
+  await start(page);
+  await enter(page, 'owner');
   expect((await scene(page)).visitor).toBe('owner');
   await tap(page, 'btn:snap');
   await expect.poll(async () => (await scene(page)).color).toBe('black');
+  expect((await scene(page)).hostess?.busy).toBe('magic');
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-dream-snap.png` });
   await tap(page, 'btn:snap');
   await tap(page, 'btn:snap');
   await tap(page, 'btn:snap');
@@ -167,11 +189,11 @@ test('дом мечты: Пушок слышит просьбу «щелкни»
     }
     return route.fulfill({ json: { notebook: null, changed: false }, headers: cors });
   });
-  await start(page, [0, 1, 2], { serverUrl: SERVER, code: 'c' });
+  await start(page, { serverUrl: SERVER, code: 'c' });
   await tap(page, 'btn:talk');
   await expect.poll(() => talks.length, { timeout: 5000 }).toBe(1);
   await tap(page, 'btn:home');
-  await enter(page, [0, 1, 2]);
+  await enter(page, 'owner');
   await page.waitForTimeout(1300);
   await page.evaluate(() => (window as unknown as { __piki: { app: { game: { talk: { rec: { finish(): void } } } } } }).__piki.app.game.talk.rec.finish());
   await expect.poll(() => talks.length, { timeout: 5000 }).toBe(2);

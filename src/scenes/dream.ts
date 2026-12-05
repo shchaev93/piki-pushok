@@ -2,14 +2,16 @@ import { CONFIG } from '../config';
 import type { Target } from '../engine/input';
 import type { Rect } from '../engine/layout';
 import type { Renderer } from '../engine/renderer';
-import { CLAPS_TO_RESTORE, dreamVisit, signComplete, signResult, snap } from '../game/dream';
+import { CLAPS_TO_RESTORE, dreamVisit, pranksOn, snap, VISITOR_EVENT, VISITORS, type Visitor } from '../game/dream';
 import { logEvent } from '../game/journal';
 import { during, Pushok, wait, type Script } from '../pushok/actor';
 import { dress } from '../pushok/dress';
 import { emotionScript } from '../pushok/emotion';
-import { DREAM_BERRIES, type DreamRoom } from '../save/schema';
+import { Hostess } from '../pushok/hostess';
+import type { DreamRoom } from '../save/schema';
 import { DREAM_ICONS, DREAM_SPRITES, RAINBOW, type DreamSpriteId } from '../sprites/dream';
 import type { SpriteDef } from '../sprites/grid';
+import { HOSTESS_FRAMES, HOSTESS_H, HOSTESS_W, WHO_ICONS } from '../sprites/hostess';
 import { tintColor } from '../sprites/tint';
 import { STAR_SPRITES } from '../sprites/items';
 import type { Action, Magic } from '../talk/api';
@@ -19,14 +21,18 @@ import type { Game, Scene } from './scene';
 import { BTN, drawButton, drawHintRing, drawHomeButton, drawTalkRing, homeButton } from './ui';
 
 // Дом мечты: секретный дом, который слушается только хозяйку. Пушок приходит туда в гости.
-// Сначала дверь: тайный знак (клубнички по порядку) — дверь сама открывается, вещи добрые.
-// Без знака вошел гость: вещи в ванной подшучивают над ним (летят прямо в экран, потом отрастают).
+// Сначала дверь: выбирают, кто пришел. «Я» — дверь сама открывается, хозяйка входит вместе
+// с Пушком и колдует сама, вещи добрые. «Мама или папа» — вещи в ванной подшучивают над ними
+// (летят прямо в экран, потом отрастают). «Гость» — просто в гостях.
 // Волшебство: прыскалка — комната прозрачная, щелчок — снова видна или все одного цвета,
 // три хлопка — цвета вернулись. Все это можно попросить и голосом через Пушка.
 
 const FLOOR = 62;
 const DOOR = { x: 76, y: 8 };
-/** Где на двери клубнички (от левого верхнего угла двери). */
+/** Кнопки «кто пришел» под дверью. */
+const WHO_Y = 70;
+const WHO_X: Record<Visitor, number> = { owner: 59, parents: 85, guest: 111 };
+/** Клубнички-украшения на двери (от левого верхнего угла двери). */
 const BERRIES: { x: number; y: number }[] = [
   { x: 6, y: 12 },
   { x: 21, y: 12 },
@@ -68,7 +74,7 @@ const ROOM_DOOR: Record<DreamRoom, { x: number; y: number; to: DreamRoom; enterX
   bath: { x: 4, y: FLOOR - 40, to: 'bedroom', enterX: 166 },
 };
 
-/** Над кем шутят вещи ванной (только над гостем): что летит в экран. */
+/** Над кем шутят вещи ванной (только над мамой и папой): что летит в экран. */
 type Prank = 'towel' | 'paper' | 'paste' | 'brush' | 'toilet';
 
 /** Вещь летит прямо в экран, стукается о стекло и падает вниз. */
@@ -108,12 +114,13 @@ export class DreamScene implements Scene {
   readonly pushok: Pushok;
   private particles = new Particles();
   private time = 0;
-  /** Дверь (тайный знак) или комната. */
+  /** Дверь (кто пришел) или комната. */
   stage: 'door' | 'room';
   room: DreamRoom;
-  /** Нажатые клубнички двери по порядку. */
-  taps: number[] = [];
-  private berryPop = new Map<number, number>();
+  /** Хозяйка дома: в комнатах, если пришла она сама. */
+  hostess: Hostess | null = null;
+  /** У двери уже выбрали, кто пришел. */
+  private picked = false;
   private doorOpen = false;
   /** Прозрачность комнаты: 1 — видна, почти 0 — прозрачная (видно двор). */
   roomAlpha: number;
@@ -141,12 +148,18 @@ export class DreamScene implements Scene {
     this.stage = dreamVisit.inside ? 'room' : 'door';
     this.roomAlpha = dreamVisit.clear ? 0.12 : 1;
     if (this.stage === 'door') {
-      this.pushok.x = 140;
+      this.pushok.x = 158;
       this.pushok.y = 90;
     } else {
       this.pushok.x = enterX ?? 96;
       this.pushok.y = 88;
       enterX = null;
+      if (dreamVisit.visitor === 'owner') {
+        // хозяйка входит рядом с Пушком, чуть ближе к середине комнаты
+        this.hostess = new Hostess();
+        this.hostess.x = this.pushok.x < 96 ? this.pushok.x + 18 : this.pushok.x - 18;
+        this.hostess.y = 92;
+      }
     }
     g.talk.onCue = (c) => this.onCue(c);
     const cue = g.talk.takeCue();
@@ -202,11 +215,11 @@ export class DreamScene implements Scene {
     }
     const p = this.pushok;
     list.push({ id: 'pushok', x: p.x - 9, y: p.y - 17, w: 18, h: 18, onTap: () => this.tapPushok() });
+    const k = this.hostess;
+    if (k) list.push({ id: 'hostess', x: k.x - HOSTESS_W / 2, y: k.y - HOSTESS_H, w: HOSTESS_W, h: HOSTESS_H, onTap: () => this.tapHostess() });
     if (this.stage === 'door') {
-      if (!this.doorOpen) {
-        BERRIES.forEach((b, i) =>
-          list.push({ id: `berry:${i}`, x: DOOR.x + b.x, y: DOOR.y + b.y, w: 9, h: 10, onTap: () => this.tapBerry(i) }),
-        );
+      if (!this.picked) {
+        for (const v of VISITORS) list.push({ id: `who:${v}`, x: WHO_X[v], y: WHO_Y, w: BTN, h: BTN, onTap: () => this.pick(v) });
       }
       return list;
     }
@@ -219,48 +232,41 @@ export class DreamScene implements Scene {
     return list;
   }
 
-  // ---------- дверь и тайный знак ----------
+  // ---------- дверь: кто пришел ----------
 
-  tapBerry(i: number) {
-    if (this.doorOpen || i < 0 || i >= DREAM_BERRIES) return;
-    this.g.sfx.play('pop');
-    this.berryPop.set(i, 260);
-    const b = BERRIES[i];
-    this.particles.burst(DOOR.x + b.x + 4, DOOR.y + b.y + 4, 4);
-    this.taps.push(i);
-    if (!signComplete(this.taps)) return;
-    const sign = this.g.store.data.dream.sign;
-    const r = signResult(sign, this.taps);
-    const visitor = r === 'new' ? 'owner' : r;
-    dreamVisit.visitor = visitor;
-    this.g.store.update((s) => {
-      if (r === 'new') s.dream.sign = [...this.taps];
-      logEvent(
-        s,
-        r === 'new'
-          ? 'она придумала тайный знак для двери своего дома мечты, и дверь открылась'
-          : visitor === 'owner'
-            ? 'дверь дома мечты сама открылась перед ней по тайному знаку'
-            : 'в дом мечты вошли без тайного знака, как гости',
-      );
-    });
-    this.openDoor(visitor === 'owner');
-  }
-
-  private openDoor(owner: boolean) {
-    this.doorOpen = true;
-    this.g.talk.rec.hold(1500);
+  /** Выбрали у двери, кто пришел. */
+  pick(v: Visitor) {
+    if (this.picked) return;
+    this.picked = true;
+    dreamVisit.visitor = v;
+    this.g.sfx.play('tap');
+    this.g.store.update((s) => logEvent(s, VISITOR_EVENT[v]));
+    this.g.talk.rec.hold(2500);
+    const owner = v === 'owner';
+    if (owner) {
+      // хозяйка выходит слева и подходит к своей двери
+      const k = (this.hostess = new Hostess());
+      k.x = 30;
+      k.y = 92;
+      this.particles.burst(k.x, k.y - 14, 8);
+      k.run('walk', k.walkTo(DOOR.x + 6, FLOOR + 26));
+    }
     this.pushok.run('door', this.doorScript(owner));
   }
 
   private *doorScript(owner: boolean): Script {
     const p = this.pushok;
-    yield* wait(250);
+    // перед хозяйкой дверь открывается сама, когда она подошла; у остальных — со скрипом
+    yield* wait(owner ? 1000 : 250);
+    this.doorOpen = true;
     this.g.sfx.play(owner ? 'magic' : 'creak');
     for (let i = 0; i < 8; i++) this.particles.spawn('sparkle', DOOR.x + 6 + Math.random() * 28, DOOR.y + 6 + Math.random() * 46, (Math.random() - 0.5) * 20, -10, 900);
+    const k = this.hostess;
+    if (k) k.run('joy', k.joy(1, 4));
     if (owner) yield* p.joy(1, 4);
-    yield* p.hopTo(DOOR.x + 20, FLOOR + 14);
-    yield* wait(200);
+    if (k) k.run('walk', k.walkTo(DOOR.x + 14, FLOOR + 12));
+    yield* p.hopTo(DOOR.x + 26, FLOOR + 14);
+    yield* wait(250);
     dreamVisit.inside = true;
     enterX = 96;
     this.g.go('dream');
@@ -272,6 +278,8 @@ export class DreamScene implements Scene {
     if (this.pushok.busy === 'walk') return;
     const d = ROOM_DOOR[this.room];
     this.g.sfx.play('tap');
+    const k = this.hostess;
+    if (k) k.run('walk', k.walkTo(d.x + 11, FLOOR + 22));
     this.pushok.run('walk', (function* (self: DreamScene): Script {
       yield* self.pushok.hopTo(d.x + 11, FLOOR + 20);
       self.g.store.update((s) => (s.dream.room = to));
@@ -287,15 +295,26 @@ export class DreamScene implements Scene {
 
   tapThing(id: string) {
     if (this.gone.has(id)) return;
-    if (dreamVisit.visitor === 'guest' && this.room === 'bath' && this.prank(id)) return;
+    if (pranksOn(dreamVisit.visitor) && this.room === 'bath' && this.prank(id)) return;
+    const k = this.hostess;
     switch (id) {
       case 'wardrobeMorning':
-      case 'wardrobeEvening':
-        // там секретики: шкаф только покачивается
-        this.g.sfx.play('wiggle');
-        this.wobble.set(id, 600);
-        this.particles.spawn('heart', this.thing(id).x + 14, this.thing(id).y + 20, 0, -12, 700);
+      case 'wardrobeEvening': {
+        // там секретики: шкаф только покачивается (хозяйка сначала подходит к нему)
+        const t = this.thing(id);
+        const open = () => {
+          this.g.sfx.play('wiggle');
+          this.wobble.set(id, 600);
+          this.particles.spawn('heart', t.x + 14, t.y + 20, 0, -12, 700);
+        };
+        if (!k) return open();
+        k.run(id, (function* (): Script {
+          yield* k.walkTo(t.x + 14, FLOOR + 26);
+          open();
+          yield* k.joy(1, 3);
+        })());
         return;
+      }
       case 'window': {
         this.g.sfx.play('catch');
         const t = this.thing(id);
@@ -325,6 +344,12 @@ export class DreamScene implements Scene {
     }
     // ребенок может тапать что угодно: новое занятие прерывает прошлое (кроме перехода в другую комнату)
     if (this.pushok.busy === 'walk' || this.pushok.busy === 'door') return;
+    if (id === 'mirror' && k) {
+      // зеркало-сердечко — хозяйкино: она сама подходит и любуется
+      this.g.sfx.play('tap');
+      k.run('mirror', this.hostessMirror(k));
+      return;
+    }
     const scripts: Record<string, () => Script> = {
       mirror: () => this.mirrorScript(),
       carpet: () => this.carpetScript(),
@@ -343,6 +368,22 @@ export class DreamScene implements Scene {
     if (this.pushok.busy) return;
     this.g.sfx.play('joy');
     this.pushok.run(null, this.pushok.joy(2, 4));
+  }
+
+  private tapHostess() {
+    const k = this.hostess!;
+    if (k.busy) return;
+    this.g.sfx.play('joy');
+    k.run('joy', k.joy(2, 4));
+    this.particles.spawn('heart', k.x, k.y - HOSTESS_H - 2, 0, -12, 800);
+  }
+
+  private *hostessMirror(k: Hostess): Script {
+    yield* k.walkTo(142, FLOOR + 26);
+    this.mirrorGlow = 2000;
+    this.g.sfx.play('joy');
+    for (let i = 0; i < 3; i++) this.particles.spawn('heart', 136 + i * 6, 44, (i - 1) * 6, -12, 900);
+    yield* k.joy(2, 3);
   }
 
   private *mirrorScript(): Script {
@@ -443,7 +484,7 @@ export class DreamScene implements Scene {
     yield* p.joy(1, 3);
   }
 
-  // ---------- шутки над гостем (над хозяйкой вещи не шутят) ----------
+  // ---------- шутки над мамой и папой (над хозяйкой и гостями вещи не шутят) ----------
 
   private prank(id: string): boolean {
     const what: Prank | null =
@@ -483,7 +524,7 @@ export class DreamScene implements Scene {
         });
         break;
     }
-    this.g.store.update((s) => logEvent(s, 'вещи в ванной дома мечты подшутили над гостем'));
+    this.g.store.update((s) => logEvent(s, 'вещи в ванной дома мечты подшутили над мамой или папой'));
     this.later(1500, () => {
       if (!this.pushok.busy) this.pushok.run('emotion', emotionScript(this.pushok, 'laugh', (sp, x, y, vx, vy, life) => this.particles.spawn(sp, x, y, vx, vy, life)));
     });
@@ -508,6 +549,13 @@ export class DreamScene implements Scene {
     if (this.stage !== 'room') return;
     this.g.talk.rec.hold(1200);
     const spawn = (sp: Parameters<Particles['spawn']>[0], x: number, y: number, vx: number, vy: number, life: number) => this.particles.spawn(sp, x, y, vx, vy, life);
+    // хозяйка колдует сама: рука вверх — щелк, рука вбок — прыск
+    const k = this.hostess;
+    if (k && m !== 'clap') {
+      k.run('magic', k.pose(m === 'snap' ? 'snap' : 'spray', 700));
+      if (m === 'snap') for (let i = 0; i < 5; i++) this.particles.spawn('sparkle', k.x + 7, k.y - 24, (Math.random() - 0.3) * 24, -14 - Math.random() * 10, 600);
+      else for (let i = 0; i < 6; i++) this.particles.spawn('bubble', k.x + 10, k.y - 14, 16 + Math.random() * 24, -6 + Math.random() * 10, 800);
+    }
     if (m === 'spray') {
       this.g.sfx.play('spray');
       for (let i = 0; i < 18; i++) this.particles.spawn('bubble', Math.random() * 192, 20 + Math.random() * 60, (Math.random() - 0.5) * 16, -6, 1200);
@@ -532,7 +580,11 @@ export class DreamScene implements Scene {
   /** Хлопок; три хлопка подряд возвращают цвета. Голосом «хлопни три раза» — сразу три. */
   private clap() {
     this.g.sfx.play('clap');
-    this.particles.burst(this.pushok.x, this.pushok.y - 20, 3);
+    const k = this.hostess;
+    if (k) {
+      k.run('magic', k.pose('clap', 220));
+      this.particles.burst(k.x, k.y - 14, 3);
+    } else this.particles.burst(this.pushok.x, this.pushok.y - 20, 3);
     if (!dreamVisit.color) return;
     this.claps++;
     if (this.claps >= CLAPS_TO_RESTORE) {
@@ -586,6 +638,11 @@ export class DreamScene implements Scene {
       this.g.store.update((s) => (s.dream.room = 'bath'));
       this.room = 'bath';
       this.pushok.x = ROOM_DOOR.bedroom.enterX;
+      const k = this.hostess;
+      if (k) {
+        k.run(null, wait(0));
+        k.x = this.pushok.x + 18;
+      }
     }
     if (a === 'bath') return yield* this.bathScript();
     if (a === 'toilet') return yield* this.toiletScript();
@@ -613,6 +670,7 @@ export class DreamScene implements Scene {
   update(dt: number) {
     this.time += dt;
     this.pushok.update(dt);
+    this.hostess?.update(dt);
     this.particles.update(dt);
     for (const t of [...this.timers]) {
       t.ms -= dt;
@@ -633,7 +691,6 @@ export class DreamScene implements Scene {
         } else m.set(k, v - dt);
       }
     };
-    dec(this.berryPop as Map<string | number, number>);
     dec(this.wobble as Map<string | number, number>);
     dec(this.regrow as Map<string | number, number>);
     dec(this.gone as Map<string | number, number>, (k) => {
@@ -721,23 +778,27 @@ export class DreamScene implements Scene {
     this.drawWalls(r);
     r.sprite(this.doorOpen ? 'dream.doorOpen' : 'dream.door', this.doorOpen ? DREAM_SPRITES.doorOpen : DREAM_SPRITES.door, DOOR.x, DOOR.y);
     if (!this.doorOpen) {
-      BERRIES.forEach((b, i) => {
-        const up = this.berryPop.has(i) ? -2 : 0;
-        r.sprite('dream.strawberry', DREAM_SPRITES.strawberry, DOOR.x + b.x, DOOR.y + b.y + up);
-      });
-      // знак еще не задуман: клубнички зовут нажать
-      if (!this.g.store.data.dream.sign) {
-        BERRIES.forEach((b) => drawHintRing(r, DOOR.x + b.x + 4.5, DOOR.y + b.y + 5, 8, this.time, '#F5C542'));
-      }
-    }
-    // сколько клубничек уже нажато
-    for (let i = 0; i < 3; i++) {
-      const x = DOOR.x + 12 + i * 7;
-      r.rect(x, 2, 4, 4, '#5A4650');
-      r.rect(x + 1, 3, 2, 2, i < this.taps.length ? '#E8384F' : '#FFFFFF');
+      for (const b of BERRIES) r.sprite('dream.strawberry', DREAM_SPRITES.strawberry, DOOR.x + b.x, DOOR.y + b.y);
     }
     r.tint = null;
-    r.pushok(this.pushok);
+    this.drawActors(r);
+  }
+
+  /** Пушок и хозяйка: кто ниже на экране — тот впереди. */
+  private drawActors(r: Renderer) {
+    const k = this.hostess;
+    const drawK = () => {
+      if (!k) return;
+      const f = k.displayFrame;
+      r.sprite(`hostess.${f}`, HOSTESS_FRAMES[f], Math.round(k.x) - Math.floor(HOSTESS_W / 2), Math.round(k.y + k.lift) - HOSTESS_H);
+    };
+    if (k && k.y > this.pushok.y) {
+      r.pushok(this.pushok);
+      drawK();
+    } else {
+      drawK();
+      r.pushok(this.pushok);
+    }
   }
 
   private drawRoom(r: Renderer) {
@@ -752,7 +813,7 @@ export class DreamScene implements Scene {
     else this.drawBath(r);
     c.globalAlpha = 1;
     r.tint = null;
-    r.pushok(this.pushok);
+    this.drawActors(r);
     r.tint = tint;
     if (this.bathing) {
       const j = this.thing('jacuzzi');
@@ -909,6 +970,14 @@ export class DreamScene implements Scene {
   private drawUi(r: Renderer) {
     const safe = r.layout.safe;
     drawHomeButton(r, safe);
+    if (this.stage === 'door' && !this.picked) {
+      // кто пришел: «я», «мама или папа», «гость»; «я» зовет нажать
+      for (const v of VISITORS) {
+        const icon = WHO_ICONS[v === 'owner' ? 'me' : v];
+        drawButton(r, { x: WHO_X[v], y: WHO_Y }, `who.${v}`, icon);
+      }
+      drawHintRing(r, WHO_X.owner + BTN / 2, WHO_Y + BTN / 2, 13, this.time, '#F5C542');
+    }
     for (const b of this.buttons(safe)) {
       if (b.id === 'talk') {
         drawButton(r, b, 'btn.talk', STAR_SPRITES.talk);

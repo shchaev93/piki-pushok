@@ -1,12 +1,14 @@
 import type { ColorMode } from '../sprites/tint';
 import { COLOR_MODES } from '../sprites/tint';
-import { DREAM_SIGN_LEN, type DreamRoom } from '../save/schema';
+import type { DreamRoom } from '../save/schema';
 
-// Дом мечты слушается только хозяйку. Как дом ее узнает: по тайному знаку на двери —
-// по каким клубничкам и в каком порядке нажать. Знак она задумывает сама при первом входе.
-// Без знака дверь тоже открывается, но вошел «гость»: вещи в ванной над ним подшучивают.
+// Дом мечты слушается только хозяйку. У двери выбирают, кто пришел:
+// «я» — она сама: дверь сама открывается, она в доме, все вещи добрые;
+// «мама или папа» — вещи в ванной над ними подшучивают;
+// «гость» — пока просто гости (страшный режим для гостей — потом).
 
-export type Visitor = 'owner' | 'guest';
+export type Visitor = 'owner' | 'parents' | 'guest';
+export const VISITORS: readonly Visitor[] = ['owner', 'parents', 'guest'];
 
 /** Текущий визит в дом мечты (живет, пока игра открыта; после перезапуска — снова дверь). */
 export const dreamVisit = {
@@ -27,13 +29,21 @@ export function endDreamVisit() {
   dreamVisit.clear = false;
 }
 
-/** Что вышло из нажатий на клубнички двери: задуман новый знак, хозяйка или гость. */
-export function signResult(sign: readonly number[] | null, taps: readonly number[]): 'new' | Visitor {
-  if (!sign) return 'new';
-  return sign.length === taps.length && sign.every((n, i) => n === taps[i]) ? 'owner' : 'guest';
-}
+/** Над кем шутят вещи ванной: только над мамой и папой. */
+export const pranksOn = (v: Visitor) => v === 'parents';
 
-export const signComplete = (taps: readonly number[]) => taps.length >= DREAM_SIGN_LEN;
+const VISITOR_TEXT: Record<Visitor, string> = {
+  owner: 'пришла хозяйка (она сама)',
+  parents: 'пришли мама или папа (вещи над ними шутят)',
+  guest: 'пришел гость',
+};
+
+/** Для дневника игры: кто пришел к двери. */
+export const VISITOR_EVENT: Record<Visitor, string> = {
+  owner: 'она пришла в свой дом мечты, и дверь сама открылась перед ней',
+  parents: 'в дом мечты пришли мама или папа',
+  guest: 'в дом мечты пришел гость',
+};
 
 /** Следующий цвет по щелчку: черный → белый → серый → красный → фиолетовый → черный… */
 export function nextColor(c: ColorMode | null): ColorMode {
@@ -60,7 +70,7 @@ export function dreamStateText(room: DreamRoom): string {
   const v = dreamVisit;
   return [
     ROOM_TEXT[room],
-    v.visitor === 'guest' ? 'вошли без тайного знака (гость)' : 'вошла хозяйка, по тайному знаку',
+    VISITOR_TEXT[v.visitor],
     v.clear ? 'комната прозрачная' : '',
     v.color ? `все ${COLOR_TEXT[v.color]}` : '',
   ]

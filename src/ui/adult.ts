@@ -123,22 +123,12 @@ export function createAdultPanel(o: Opts): AdultPanel {
   });
 
   const talk = createTalkSection(o.store, o.version);
-  // ---------- дом мечты: тайный знак двери ----------
-  const dream = el('div', 'dream');
-  const dreamNote = el('p', 'note');
-  const forget = el('button', 'btn', 'Забыть тайный знак двери');
-  dream.append(dreamNote, forget);
-  const renderDream = () => {
-    const sign = o.store.data.dream.sign;
-    dreamNote.textContent = sign
-      ? `Дом мечты: тайный знак задуман (клубнички на двери: ${sign.map((n) => ['левая верхняя', 'правая верхняя', 'левая нижняя', 'правая нижняя'][n]).join(' → ')}). Без знака дверь тоже откроется, но вошедший — гость, и вещи в ванной над ним подшучивают.`
-      : 'Дом мечты: тайный знак еще не задуман. Его задумают три нажатия на клубнички двери при следующем входе.';
-    forget.disabled = !sign;
-  };
-  forget.addEventListener('click', () => {
-    o.store.update((s) => (s.dream.sign = null));
-    renderDream();
-  });
+  // ---------- дом мечты: как он узнает, кто пришел ----------
+  const dream = el(
+    'p',
+    'note',
+    'Дом мечты: у двери выбирают, кто пришел — «я», «мама или папа» или «гость». Если пришли мама или папа, вещи в ванной над ними подшучивают.',
+  );
   panel.append(head, stars, talk.root, dream, row, resetNote, update, info);
 
   // Обновление игры вручную: если на сайте новая версия, игра перезагрузится в нее.
@@ -239,7 +229,6 @@ export function createAdultPanel(o: Opts): AdultPanel {
       update.textContent = 'Проверить обновление';
       renderSound();
       renderInfo();
-      renderDream();
       resetNote.textContent = '';
       root.hidden = false;
     },

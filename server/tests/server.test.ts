@@ -185,10 +185,10 @@ describe('запрос к модели', () => {
   it('дом мечты: место и комната доходят до промпта, волшебство приходит в ответе, мир сервера — в промпте', async () => {
     const { d, calls } = deps({}, { reply: '[волшебство: щелчок] Щелк!' });
     d.world = 'Секретная спальня слушается только хозяйку.';
-    const r = await talk(d, { text: 'щелкни', history: [], place: 'dream', game: { dream: 'спальня, вошла хозяйка, по тайному знаку' } });
+    const r = await talk(d, { text: 'щелкни', history: [], place: 'dream', game: { dream: 'спальня, пришла хозяйка (она сама)' } });
     expect(r).toMatchObject({ reply: 'Щелк!', magic: 'snap', actions: [], tags: '[волшебство: щелчок]' });
     const sys = (calls.find((c) => c.url.endsWith('/chat/completions'))!.body as { messages: { content: string }[] }).messages[0].content;
-    expect(sys).toContain('Ты сейчас в гостях в ее доме мечты (спальня, вошла хозяйка, по тайному знаку)');
+    expect(sys).toContain('Ты сейчас в гостях в ее доме мечты (спальня, пришла хозяйка (она сама))');
     expect(sys).toContain('слушается только хозяйку');
     // неизвестное место — как комната разговора
     const r2 = await talk(d, { text: 'привет', history: [], place: 'луна' });
@@ -467,11 +467,11 @@ describe('промпт и текст для голоса', () => {
       ...base,
       world: 'Питомцы зовутся Тестушка.',
       place: 'dream',
-      game: { spot: null, night: false, sleeping: false, mood: 'full', coins: 0, butterflies: 0, stars: 0, journal: [], dream: 'ванная, вошли без тайного знака (гость)' },
+      game: { spot: null, night: false, sleeping: false, mood: 'full', coins: 0, butterflies: 0, stars: 0, journal: [], dream: 'ванная, пришли мама или папа (вещи над ними шутят)' },
     });
     expect(p).toContain('ЕЕ ДОМ МЕЧТЫ И ЕЕ МИР');
     expect(p).toContain('Тестушка');
-    expect(p).toContain('в гостях в ее доме мечты (ванная, вошли без тайного знака (гость))');
+    expect(p).toContain('в гостях в ее доме мечты (ванная, пришли мама или папа (вещи над ними шутят))');
     expect(p).toContain('[волшебство: щелчок]');
   });
 

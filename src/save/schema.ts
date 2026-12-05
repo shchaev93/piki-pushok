@@ -36,20 +36,14 @@ export interface SaveV2 {
   talk: TalkState;
   /** Что недавно было в игре (летал на облачке, катался с горки…): Пушок знает об этом в разговоре. */
   journal: JournalEntry[];
-  /** Дом мечты: тайный знак двери (по каким клубничкам нажать) и в какой комнате были. */
+  /** Дом мечты: в какой комнате были. */
   dream: DreamState;
 }
 
 export type DreamRoom = 'bedroom' | 'bath';
 export interface DreamState {
-  /** Номера клубничек на двери (0..3) по порядку; null — знак еще не задуман. */
-  sign: number[] | null;
   room: DreamRoom;
 }
-
-/** Сколько клубничек на двери и сколько нажатий в тайном знаке. */
-export const DREAM_BERRIES = 4;
-export const DREAM_SIGN_LEN = 3;
 
 export interface JournalEntry {
   at: number;
@@ -113,19 +107,14 @@ export function defaultSave(now: number): Save {
     stars: { count: 0, seen: 0, log: [] },
     talk: defaultTalk(),
     journal: [],
-    dream: { sign: null, room: 'bedroom' },
+    dream: { room: 'bedroom' },
   };
 }
 
 function dreamOf(v: unknown): DreamState {
   const d = isObj(v) ? v : {};
-  const sign =
-    Array.isArray(d.sign) &&
-    d.sign.length === DREAM_SIGN_LEN &&
-    d.sign.every((n) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < DREAM_BERRIES)
-      ? (d.sign as number[])
-      : null;
-  return { sign, room: d.room === 'bath' ? 'bath' : 'bedroom' };
+  // тайный знак двери (0.18) больше не нужен: у двери выбирают, кто пришел
+  return { room: d.room === 'bath' ? 'bath' : 'bedroom' };
 }
 
 export const defaultTalk = (): TalkState => ({
