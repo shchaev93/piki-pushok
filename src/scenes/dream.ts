@@ -2,7 +2,10 @@ import { CONFIG } from '../config';
 import type { Target } from '../engine/input';
 import type { Rect } from '../engine/layout';
 import type { Renderer } from '../engine/renderer';
-import { CLAPS_TO_RESTORE, dreamVisit, formText, nextForm, pranksOn, snap, VISITOR_EVENT, VISITORS, type Visitor } from '../game/dream';
+import {
+  CLAPS_TO_RESTORE, dreamVisit, formText, MOUSE_SCALE, nextColor, nextForm, nextMouseSize, PET_EVENT, PETS, pranksOn, snap, VISITOR_EVENT, VISITORS,
+  type MouseSize, type Pet, type Visitor,
+} from '../game/dream';
 import { logEvent } from '../game/journal';
 import { during, Pushok, wait, type Script } from '../pushok/actor';
 import { dress } from '../pushok/dress';
@@ -30,6 +33,10 @@ import { BTN, drawButton, drawHintRing, drawHomeButton, drawTalkRing, homeButton
 // летучая мышь, котик-вампир, зайчик-вампир. Лазеры из глаз (кнопка с глазом): луч идет за пальцем,
 // вещи, в которые он попал, становятся фиолетово-черными; палец отпустили — волна, и она
 // телепортируется туда, где был палец. Три хлопка возвращают цвета и вещам после лазера.
+// Двор (дверь слева в спальне): площадка для котиков (качели с мехом, мягкая горка, золотые розы,
+// заводные золотые мышки) и питомцы Помадка со своими суперсилами: котик делает сальто с волной
+// или от мороженого ставит огненный щит, хомячок грызет вкусняшку — выходит малыш Мяуня,
+// мышка-робот растет («вкусно-вкусно») и уменьшается («невкусно-невкусно»), попугай играет лазерами.
 
 const FLOOR = 62;
 const DOOR = { x: 76, y: 8 };
@@ -52,10 +59,10 @@ interface Thing {
 }
 
 const BEDROOM: Thing[] = [
-  { id: 'wardrobeMorning', sprite: 'wardrobeMorning', x: 6, y: 18 },
-  { id: 'wardrobeEvening', sprite: 'wardrobeEvening', x: 38, y: 18 },
-  { id: 'window', sprite: 'window', x: 78, y: 10 },
-  { id: 'mirror', sprite: 'mirror', x: 128, y: 28 },
+  { id: 'wardrobeMorning', sprite: 'wardrobeMorning', x: 27, y: 18 },
+  { id: 'wardrobeEvening', sprite: 'wardrobeEvening', x: 56, y: 18 },
+  { id: 'window', sprite: 'window', x: 94, y: 10 },
+  { id: 'mirror', sprite: 'mirror', x: 140, y: 28 },
   { id: 'carpet', sprite: 'carpet', x: 60, y: 76 },
   { id: 'flashlight', sprite: 'flashlight', x: 152, y: 64 },
 ];
@@ -72,11 +79,53 @@ const BATH: Thing[] = [
   { id: 'soap', sprite: 'soap', x: 181, y: 33 },
 ];
 
-/** Дверь в соседнюю комнату: из спальни — справа, из ванной — слева. */
-const ROOM_DOOR: Record<DreamRoom, { x: number; y: number; to: DreamRoom; enterX: number }> = {
-  bedroom: { x: 166, y: FLOOR - 40, to: 'bath', enterX: 30 },
-  bath: { x: 4, y: FLOOR - 40, to: 'bedroom', enterX: 166 },
+/** Двор: площадка для котиков и питомцы Помадка. */
+const YARD: Thing[] = [
+  { id: 'swing', sprite: 'swingFrame', x: 6, y: 36 },
+  { id: 'slide', sprite: 'slide', x: 36, y: 38 },
+  { id: 'roses', sprite: 'roses', x: 74, y: 52 },
+  { id: 'perch', sprite: 'perch', x: 124, y: 32 },
+  { id: 'cat', sprite: 'petCat', x: 76, y: 74 },
+  { id: 'hamster', sprite: 'petHamster', x: 102, y: 80 },
+  { id: 'mouse', sprite: 'petMouse', x: 50, y: 78 },
+  { id: 'parrot', sprite: 'petParrot', x: 129, y: 17 },
+  { id: 'windup', sprite: 'windupMouse', x: 14, y: 94 },
+];
+
+interface RoomDoor {
+  x: number;
+  y: number;
+  to: DreamRoom;
+  enterX: number;
+}
+
+/** Двери: спальня посередине — справа ванная, слева двор. */
+const ROOM_DOORS: Record<DreamRoom, RoomDoor[]> = {
+  bedroom: [
+    { x: 168, y: FLOOR - 40, to: 'bath', enterX: 30 },
+    { x: 3, y: FLOOR - 40, to: 'yard', enterX: 160 },
+  ],
+  bath: [{ x: 4, y: FLOOR - 40, to: 'bedroom', enterX: 166 }],
+  yard: [{ x: 166, y: FLOOR - 40, to: 'bedroom', enterX: 30 }],
 };
+
+/** Дверь из этой комнаты в комнату to (или первая). */
+const doorTo = (from: DreamRoom, to: DreamRoom) => ROOM_DOORS[from].find((d) => d.to === to) ?? ROOM_DOORS[from][0];
+
+/** Малыш Мяуня бегает по траве. */
+interface Mini {
+  x: number;
+  y: number;
+  vx: number;
+  ms: number;
+}
+
+const SALTO_MS = 900;
+const SHIELD_MS = 2600;
+const NIBBLE_MS = 800;
+const PARROT_MS = 1200;
+const WINDUP_MS = 2600;
+const MINI_MS = 7000;
 
 /** Над кем шутят вещи ванной (только над мамой и папой): что летит в экран. */
 type Prank = 'towel' | 'paper' | 'paste' | 'brush' | 'toilet';
@@ -149,6 +198,21 @@ export class DreamScene implements Scene {
   private bathing = false;
   private brushing = false;
   private paperOut = 0;
+  // двор: питомцы
+  /** Сальто котика: сколько мс прошло (null — не крутится). */
+  private salto: number | null = null;
+  shield = 0;
+  private catTaps = 0;
+  private nibble = 0;
+  minis: Mini[] = [];
+  mouseSize: MouseSize = 'normal';
+  private mouseScale = 1;
+  private parrotPlay = 0;
+  private petHop = new Map<Pet, number>();
+  private windup = 0;
+  private swinging = 0;
+  /** Сколько раз питомцы показали суперсилу (для тестов). */
+  petTricks = 0;
 
   constructor(private g: Game) {
     this.pushok = new Pushok(() => g.sfx.play('hop'));
@@ -196,7 +260,7 @@ export class DreamScene implements Scene {
   }
 
   private get things(): Thing[] {
-    return this.room === 'bedroom' ? BEDROOM : BATH;
+    return this.room === 'bedroom' ? BEDROOM : this.room === 'bath' ? BATH : YARD;
   }
 
   private thing(id: string) {
@@ -215,7 +279,8 @@ export class DreamScene implements Scene {
     if (this.g.talk.on) list.push({ id: 'talk', ...this.topRight(safe, k++) });
     if (this.stage === 'room') {
       list.push({ id: 'snap', ...this.topRight(safe, k++) });
-      list.push({ id: 'spray', ...this.topRight(safe, k++) });
+      // во дворе стен нет: прозрачной становиться нечему
+      if (this.room !== 'yard') list.push({ id: 'spray', ...this.topRight(safe, k++) });
       if (dreamVisit.color || dreamVisit.lasered.size) list.push({ id: 'clap', ...this.topRight(safe, k++) });
       if (this.hostess) {
         list.push({ id: 'costume', ...this.topRight(safe, k++) });
@@ -242,8 +307,7 @@ export class DreamScene implements Scene {
         for (const v of VISITORS) list.push({ id: `who:${v}`, x: WHO_X[v], y: WHO_Y, w: BTN, h: BTN, onTap: () => this.pick(v) });
       }
     } else {
-      const d = ROOM_DOOR[this.room];
-      list.push({ id: `door:${d.to}`, x: d.x, y: d.y, w: 22, h: 40, onTap: () => this.goRoom(d.to) });
+      for (const d of ROOM_DOORS[this.room]) list.push({ id: `door:${d.to}`, x: d.x, y: d.y, w: 22, h: 40, onTap: () => this.goRoom(d) });
       for (const t of this.things) {
         const { w, h: hh } = sz(t.sprite);
         list.push({ id: `obj:${t.id}`, x: t.x, y: t.y, w, h: hh, onTap: () => this.tapThing(t.id) });
@@ -303,9 +367,9 @@ export class DreamScene implements Scene {
 
   // ---------- комнаты ----------
 
-  private goRoom(to: DreamRoom) {
+  private goRoom(d: RoomDoor) {
     if (this.pushok.busy === 'walk') return;
-    const d = ROOM_DOOR[this.room];
+    const to = d.to;
     this.g.sfx.play('tap');
     const k = this.hostess;
     if (k) k.run('walk', k.walkTo(d.x + 11, FLOOR + 22));
@@ -326,6 +390,7 @@ export class DreamScene implements Scene {
     if (this.gone.has(id)) return;
     if (pranksOn(dreamVisit.visitor) && this.room === 'bath' && this.prank(id)) return;
     const k = this.hostess;
+    if (this.room === 'yard' && this.tapYard(id)) return;
     switch (id) {
       case 'wardrobeMorning':
       case 'wardrobeEvening': {
@@ -380,6 +445,9 @@ export class DreamScene implements Scene {
       return;
     }
     const scripts: Record<string, () => Script> = {
+      swing: () => this.swingScript(),
+      slide: () => this.slideScript(),
+      roses: () => this.rosesScript(),
       mirror: () => this.mirrorScript(),
       carpet: () => this.carpetScript(),
       jacuzzi: () => this.bathScript(),
@@ -517,19 +585,21 @@ export class DreamScene implements Scene {
   }
 
   private *hostessMirror(k: Hostess): Script {
-    yield* k.walkTo(142, FLOOR + 26);
+    const m = this.thing('mirror');
+    yield* k.walkTo(m.x + 14, FLOOR + 26);
     this.mirrorGlow = 2000;
     this.g.sfx.play('joy');
-    for (let i = 0; i < 3; i++) this.particles.spawn('heart', 136 + i * 6, 44, (i - 1) * 6, -12, 900);
+    for (let i = 0; i < 3; i++) this.particles.spawn('heart', m.x + 8 + i * 6, 44, (i - 1) * 6, -12, 900);
     yield* k.joy(2, 3);
   }
 
   private *mirrorScript(): Script {
     const p = this.pushok;
-    yield* p.hopTo(142, FLOOR + 10);
+    const m = this.thing('mirror');
+    yield* p.hopTo(m.x + 14, FLOOR + 10);
     this.mirrorGlow = 2000;
     this.g.sfx.play('joy');
-    for (let i = 0; i < 3; i++) this.particles.spawn('heart', 136 + i * 6, 44, (i - 1) * 6, -12, 900);
+    for (let i = 0; i < 3; i++) this.particles.spawn('heart', m.x + 8 + i * 6, 44, (i - 1) * 6, -12, 900);
     yield* p.joy(2, 3);
     yield* wait(400);
   }
@@ -622,6 +692,260 @@ export class DreamScene implements Scene {
     yield* p.joy(1, 3);
   }
 
+  // ---------- двор: питомцы Помадка и площадка для котиков ----------
+
+  /** Тап во дворе: питомцы показывают суперсилы, заводные мышки бегут. true — обработано. */
+  private tapYard(id: string): boolean {
+    const t = this.thing(id);
+    const { w, h } = sz(t.sprite);
+    const cx = t.x + w / 2;
+    const log = (e: string) => this.g.store.update((s) => logEvent(s, e));
+    switch (id) {
+      case 'cat': {
+        if (this.salto !== null) return true;
+        this.petTricks++;
+        // по очереди: большое сальто с волной, потом мороженое и огненный щит
+        if (this.catTaps++ % 2 === 0) {
+          this.salto = 0;
+          this.g.sfx.play('whee');
+          log(PET_EVENT.catSalto);
+        } else {
+          this.shield = SHIELD_MS;
+          this.g.sfx.play('magic');
+          this.particles.spawn('heart', cx, t.y - 2, 0, -10, 700);
+          log(PET_EVENT.catFire);
+        }
+        return true;
+      }
+      case 'hamster': {
+        if (this.nibble > 0) return true;
+        this.petTricks++;
+        this.nibble = NIBBLE_MS;
+        this.g.sfx.play('chew');
+        this.later(NIBBLE_MS, () => {
+          // из вкусняшки выходит малыш Мяуня (больше трех сразу не бегает)
+          if (this.minis.length >= 3) this.minis.shift();
+          this.minis.push({ x: cx, y: t.y + h + 2, vx: (Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * 10), ms: MINI_MS });
+          this.particles.burst(cx, t.y + h - 2, 6);
+          this.g.sfx.play('pop');
+        });
+        log(PET_EVENT.hamster);
+        return true;
+      }
+      case 'mouse': {
+        this.petTricks++;
+        this.mouseSize = nextMouseSize(this.mouseSize);
+        this.g.sfx.play(this.mouseSize === 'small' ? 'pop' : 'poof');
+        for (let i = 0; i < 8; i++) this.particles.spawn('sparkle', cx + (Math.random() - 0.5) * 20, t.y + Math.random() * h, (Math.random() - 0.5) * 20, -10, 600);
+        if (this.mouseSize !== 'normal') log(this.mouseSize === 'big' ? PET_EVENT.mouseBig : PET_EVENT.mouseSmall);
+        return true;
+      }
+      case 'parrot':
+      case 'perch': {
+        if (this.parrotPlay > 0) return true;
+        this.petTricks++;
+        this.parrotPlay = PARROT_MS;
+        this.g.sfx.play('laser');
+        // лучики попадают в питомцев, и те подпрыгивают от радости
+        for (const [i, pet] of PETS.filter((x) => x !== 'parrot').entries()) this.later(200 + i * 200, () => this.petHop.set(pet, 500));
+        log(PET_EVENT.parrot);
+        return true;
+      }
+      case 'windup':
+        if (this.windup > 0) return true;
+        this.windup = WINDUP_MS;
+        this.g.sfx.play('wiggle');
+        return true;
+    }
+    return false;
+  }
+
+  /** Где сейчас нарисован питомец (с прыжком): для лучей попугая. */
+  private petCenter(id: Pet) {
+    const t = this.thing(id);
+    const { w, h } = sz(t.sprite);
+    return { x: t.x + w / 2, y: t.y + h / 2 };
+  }
+
+  private *swingScript(): Script {
+    const p = this.pushok;
+    const t = this.thing('swing');
+    yield* p.hopTo(t.x + 13, FLOOR + 22);
+    yield* p.jumpTo(t.x + 13, t.y + 22, 10);
+    this.g.sfx.play('whee');
+    this.g.store.update((s) => logEvent(s, 'качался на качелях с радужно-золотым мехом во дворе дома мечты'));
+    this.swinging = 2800;
+    yield* during(2800, (k) => {
+      p.frame = Math.floor(k / 350) % 2 ? 'happy1' : 'base';
+      p.x = t.x + 13 + Math.round(Math.sin(k / 220) * 5);
+    });
+    this.swinging = 0;
+    yield* p.jumpTo(t.x + 13, FLOOR + 24, 10);
+    this.g.sfx.play('joy');
+  }
+
+  private *slideScript(): Script {
+    const p = this.pushok;
+    const t = this.thing('slide');
+    yield* p.hopTo(t.x + 5, FLOOR + 20);
+    this.g.sfx.play('climb');
+    yield* p.jumpTo(t.x + 6, t.y + 2, 6, 700);
+    this.g.sfx.play('whee');
+    // мягкий скат: по диагонали вниз
+    const x0 = t.x + 12;
+    const y0 = t.y + 2;
+    yield* during(900, (k) => {
+      const e = k / 900;
+      p.x = x0 + e * 24;
+      p.y = y0 + e * 26;
+      p.frame = 'happy2';
+    });
+    p.frame = 'base';
+    yield* p.hopTo(t.x + 40, FLOOR + 24);
+    this.g.store.update((s) => logEvent(s, 'катался с мягкой горки во дворе дома мечты'));
+    yield* p.joy(1, 4);
+  }
+
+  private *rosesScript(): Script {
+    const p = this.pushok;
+    const t = this.thing('roses');
+    yield* p.hopTo(t.x + 11, FLOOR + 18);
+    this.g.sfx.play('sniff');
+    for (let i = 0; i < 5; i++) this.particles.spawn(i % 2 ? 'sparkle' : 'heart', t.x + 4 + i * 4, t.y + 2, (i - 2) * 4, -12, 900);
+    yield* p.joy(1, 3);
+  }
+
+  private updateYard(dt: number) {
+    if (this.salto !== null && (this.salto += dt) >= SALTO_MS) {
+      this.salto = null;
+      const c = this.petCenter('cat');
+      this.wave = { x: c.x, y: c.y, t: 0 };
+      this.g.sfx.play('wave');
+    }
+    this.shield = Math.max(0, this.shield - dt);
+    this.nibble = Math.max(0, this.nibble - dt);
+    this.parrotPlay = Math.max(0, this.parrotPlay - dt);
+    this.windup = Math.max(0, this.windup - dt);
+    for (const [k, v] of this.petHop) {
+      if (v - dt <= 0) this.petHop.delete(k);
+      else this.petHop.set(k, v - dt);
+    }
+    const target = MOUSE_SCALE[this.mouseSize];
+    this.mouseScale += Math.sign(target - this.mouseScale) * Math.min(Math.abs(target - this.mouseScale), dt / 400);
+    for (const m of this.minis) {
+      m.ms -= dt;
+      m.x += (m.vx * dt) / 1000;
+      if (m.x < 6 || m.x > 186) m.vx = -m.vx;
+    }
+    this.minis = this.minis.filter((m) => m.ms > 0);
+    if (this.shield > 0 && Math.random() < dt / 90) {
+      const c = this.petCenter('cat');
+      const a = Math.random() * Math.PI * 2;
+      this.particles.spawn('sparkle', c.x + Math.cos(a) * 12, c.y + Math.sin(a) * 10, 0, -14, 500);
+    }
+  }
+
+  /** Подскок питомца от лучика попугая. */
+  private hop(pet: Pet) {
+    const v = this.petHop.get(pet);
+    return v ? -Math.round(Math.sin((1 - v / 500) * Math.PI) * 6) : 0;
+  }
+
+  private drawYardRoom(r: Renderer) {
+    const c = r.ctx;
+    this.drawYard(r);
+    for (const d of ROOM_DOORS.yard) r.sprite('dream.roomDoor', DREAM_SPRITES.roomDoor, d.x, d.y);
+    // площадка для котиков
+    const sw = this.thing('swing');
+    this.drawThing(r, sw);
+    const swing = this.swinging ? Math.sin((2800 - this.swinging) / 220) * 5 : 0;
+    const seatX = Math.round(sw.x + 5 + swing);
+    const seatY = sw.y + 24;
+    r.rect(sw.x + 6, sw.y + 3, 1, seatY - sw.y - 3, '#D9A21E');
+    r.rect(sw.x + 19, sw.y + 3, 1, seatY - sw.y - 3, '#D9A21E');
+    this.tinted(r, 'swing', () => r.sprite('dream.swingSeat', DREAM_SPRITES.swingSeat, seatX, seatY));
+    this.drawThing(r, this.thing('slide'));
+    this.drawThing(r, this.thing('roses'));
+    this.drawThing(r, this.thing('perch'));
+    // заводные золотые мышки: две, бегают по траве туда и обратно
+    const wu = this.thing('windup');
+    const run = this.windup ? Math.sin(((WINDUP_MS - this.windup) / WINDUP_MS) * Math.PI) * 60 : 0;
+    this.tinted(r, 'windup', () => {
+      r.sprite('dream.windupMouse', DREAM_SPRITES.windupMouse, Math.round(wu.x + run), wu.y);
+      r.sprite('dream.windupMouse', DREAM_SPRITES.windupMouse, Math.round(wu.x + 12 + run * 0.8), wu.y + 4);
+    });
+    // попугай на жердочке
+    const pa = this.thing('parrot');
+    const bob = this.parrotPlay ? Math.round(Math.sin(this.time / 60)) : 0;
+    this.tinted(r, 'parrot', () => r.sprite('dream.petParrot', DREAM_SPRITES.petParrot, pa.x, pa.y + bob));
+    // котик: сальто (крутится в прыжке) и огненный щит
+    const cat = this.thing('cat');
+    const cs = sz('petCat');
+    if (this.shield > 0) {
+      const a = Math.min(1, this.shield / 400);
+      for (const [rad, color, al] of [[14, '#F2575B', 0.4], [11, '#F5A04A', 0.45], [8, '#F5C542', 0.4]] as const) {
+        c.save();
+        c.globalAlpha *= a * al;
+        c.fillStyle = r.tint ? tintColor(color, r.tint) : color;
+        c.beginPath();
+        c.arc(cat.x + cs.w / 2, cat.y + cs.h / 2, rad + (Math.floor(this.time / 120) % 2), 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
+    }
+    this.tinted(r, 'cat', () => {
+      if (this.salto === null) return r.sprite('dream.petCat', DREAM_SPRITES.petCat, cat.x, cat.y + this.hop('cat'));
+      const e = this.salto / SALTO_MS;
+      c.save();
+      c.translate(cat.x + cs.w / 2, cat.y + cs.h / 2 - Math.sin(e * Math.PI) * 22);
+      c.rotate(-e * Math.PI * 2);
+      r.sprite('dream.petCat', DREAM_SPRITES.petCat, -Math.floor(cs.w / 2), -Math.floor(cs.h / 2));
+      c.restore();
+    });
+    // хомячок: грызет вкусняшку
+    const hm = this.thing('hamster');
+    const chew = this.nibble ? Math.floor(this.time / 100) % 2 : 0;
+    this.tinted(r, 'hamster', () => r.sprite('dream.petHamster', DREAM_SPRITES.petHamster, hm.x, hm.y + chew + this.hop('hamster')));
+    if (this.nibble) r.rect(hm.x + 5, hm.y + 7 + chew, 2, 2, '#F9C37A');
+    for (const m of this.minis) {
+      const fl = m.vx < 0;
+      const step = Math.floor(this.time / 120) % 2;
+      c.save();
+      c.translate(Math.round(m.x), Math.round(m.y - step));
+      if (fl) c.scale(-1, 1);
+      r.sprite('dream.miniHamster', DREAM_SPRITES.miniHamster, -3, -6);
+      c.restore();
+    }
+    // мышка-робот растет и уменьшается (стоит на земле)
+    const ms = this.thing('mouse');
+    const mz = sz('petMouse');
+    this.tinted(r, 'mouse', () => {
+      c.save();
+      c.translate(ms.x + mz.w / 2, ms.y + mz.h + this.hop('mouse'));
+      c.scale(this.mouseScale, this.mouseScale);
+      r.sprite('dream.petMouse', DREAM_SPRITES.petMouse, -Math.floor(mz.w / 2), -mz.h);
+      c.restore();
+    });
+    // лучики попугая к питомцам
+    if (this.parrotPlay > 0) {
+      const from = { x: pa.x + 8, y: pa.y + 4 + bob };
+      const colors = ['#F2575B', '#F5C542', '#8ECDF2'];
+      c.save();
+      c.lineCap = 'round';
+      c.lineWidth = 1.5;
+      PETS.filter((x) => x !== 'parrot').forEach((pet, i) => {
+        if (this.parrotPlay > PARROT_MS - 200 - i * 200) return;
+        const to = this.petCenter(pet);
+        c.strokeStyle = r.tint ? tintColor(colors[i], r.tint) : colors[i];
+        c.beginPath();
+        c.moveTo(from.x, from.y);
+        c.lineTo(to.x, to.y + this.hop(pet));
+        c.stroke();
+      });
+      c.restore();
+    }
+  }
+
   // ---------- шутки над мамой и папой (над хозяйкой и гостями вещи не шутят) ----------
 
   private prank(id: string): boolean {
@@ -694,7 +1018,18 @@ export class DreamScene implements Scene {
       if (m === 'snap') for (let i = 0; i < 5; i++) this.particles.spawn('sparkle', k.x + 7, k.y - 24, (Math.random() - 0.3) * 24, -14 - Math.random() * 10, 600);
       else for (let i = 0; i < 6; i++) this.particles.spawn('bubble', k.x + 10, k.y - 14, 16 + Math.random() * 24, -6 + Math.random() * 10, 800);
     }
-    if (m === 'spray') {
+    if (m === 'spray' && this.room === 'yard') {
+      // во дворе прыскалка просто брызгает пузырьками (стен, чтобы стать прозрачными, нет)
+      this.g.sfx.play('spray');
+      for (let i = 0; i < 14; i++) this.particles.spawn('bubble', Math.random() * 192, 40 + Math.random() * 50, (Math.random() - 0.5) * 16, -6, 1200);
+    } else if (m === 'snap' && this.room === 'yard') {
+      // щелчок на площадке: все становится одного цвета (темным), даже питомцы и их суперсилы
+      this.g.sfx.play('snap');
+      this.flash = 160;
+      dreamVisit.color = nextColor(dreamVisit.color);
+      this.claps = 0;
+      this.g.store.update((s) => logEvent(s, 'щелчок пальцами: двор дома мечты и все питомцы стали одного цвета'));
+    } else if (m === 'spray') {
       this.g.sfx.play('spray');
       for (let i = 0; i < 18; i++) this.particles.spawn('bubble', Math.random() * 192, 20 + Math.random() * 60, (Math.random() - 0.5) * 16, -6, 1200);
       if (!dreamVisit.clear) this.g.store.update((s) => logEvent(s, 'прыскалка сделала комнату дома мечты прозрачной'));
@@ -743,7 +1078,7 @@ export class DreamScene implements Scene {
     }
     if (c.actions.length) {
       // в доме мечты: купаться — в джакузи, туалет — золотой, песня и гитара — здесь; остальное — в домике
-      const HERE: Action[] = ['bath', 'toilet', 'sing', 'guitar'];
+      const HERE: Action[] = this.room === 'yard' ? ['bath', 'toilet', 'sing', 'guitar', 'slide'] : ['bath', 'toilet', 'sing', 'guitar'];
       const i = c.actions.findIndex((a) => !HERE.includes(a));
       const here = i < 0 ? c.actions : c.actions.slice(0, i);
       const rest = i < 0 ? [] : c.actions.slice(i);
@@ -771,12 +1106,14 @@ export class DreamScene implements Scene {
   }
 
   private *cueStep(a: Action): Script {
+    if (a === 'slide' && this.room === 'yard') return yield* this.slideScript();
     if ((a === 'bath' || a === 'toilet') && this.room !== 'bath') {
       // ванная за дверью: Пушок переходит туда сам (сцена та же, меняем комнату)
-      yield* this.pushok.hopTo(ROOM_DOOR.bedroom.x + 11, FLOOR + 20);
+      const d = doorTo(this.room, 'bath');
+      yield* this.pushok.hopTo(d.x + 11, FLOOR + 20);
       this.g.store.update((s) => (s.dream.room = 'bath'));
       this.room = 'bath';
-      this.pushok.x = ROOM_DOOR.bedroom.enterX;
+      this.pushok.x = doorTo('bedroom', 'bath').enterX;
       const k = this.hostess;
       if (k) {
         k.run(null, wait(0));
@@ -850,6 +1187,7 @@ export class DreamScene implements Scene {
     this.lampGlow = Math.max(0, this.lampGlow - dt);
     this.mirrorGlow = Math.max(0, this.mirrorGlow - dt);
     this.paperOut = Math.max(0, this.paperOut - dt);
+    if (this.room === 'yard') this.updateYard(dt);
     if (this.torch && (this.torch.ms -= dt) <= 0) this.torch = null;
     // волшебный фонарь в ванной: если подойти, ярко светит
     if (this.room === 'bath' && this.pushok.x < 74 && this.lampGlow < 400) this.lampGlow = 400;
@@ -960,13 +1298,15 @@ export class DreamScene implements Scene {
   private drawRoom(r: Renderer) {
     const c = r.ctx;
     const tint = r.tint;
-    if (this.roomAlpha < 1) this.drawYard(r);
-    c.globalAlpha = this.roomAlpha;
-    this.drawWalls(r);
-    const d = ROOM_DOOR[this.room];
-    r.sprite('dream.roomDoor', DREAM_SPRITES.roomDoor, d.x, d.y);
-    if (this.room === 'bedroom') this.drawBedroom(r);
-    else this.drawBath(r);
+    if (this.room === 'yard') this.drawYardRoom(r);
+    else {
+      if (this.roomAlpha < 1) this.drawYard(r);
+      c.globalAlpha = this.roomAlpha;
+      this.drawWalls(r);
+      for (const d of ROOM_DOORS[this.room]) r.sprite('dream.roomDoor', DREAM_SPRITES.roomDoor, d.x, d.y);
+      if (this.room === 'bedroom') this.drawBedroom(r);
+      else this.drawBath(r);
+    }
     c.globalAlpha = 1;
     r.tint = null;
     this.drawActors(r);
