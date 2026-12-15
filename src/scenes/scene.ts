@@ -5,7 +5,7 @@ import type { Renderer } from '../engine/renderer';
 import type { Store } from '../save/store';
 import type { TalkSession } from '../talk/session';
 
-export type SceneId = 'home' | 'cloud' | 'shop' | 'feed' | 'wardrobe' | 'kitchen' | 'music' | 'talk' | 'dream';
+export type SceneId = 'home' | 'cloud' | 'shop' | 'feed' | 'wardrobe' | 'kitchen' | 'music' | 'talk' | 'dream' | 'cafe' | 'mini';
 
 /** Что сцены получают от приложения. */
 export interface Game {

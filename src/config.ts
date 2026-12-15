@@ -62,6 +62,16 @@ export const CONFIG = {
     bread: { price: 2, satiety: 12, favorite: false },
   } satisfies Record<FoodId, { price: number; satiety: number; favorite: boolean }>,
 
+  /** Кафе Алмазика и мини-мир. */
+  mini: {
+    /** Сколько миров вглубь: 1 = мини-мир, последний = песчинка. */
+    maxDepth: 3,
+    /** Сколько копий Алмазика может бегать по кафе. */
+    maxRunningCopies: 6,
+    /** Облачко ловит Пушка: сколько он падает, мс. */
+    fallMs: 700,
+  },
+
   kitchen: {
     minIngredients: 2,
     maxIngredients: 3,

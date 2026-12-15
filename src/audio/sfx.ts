@@ -33,7 +33,10 @@ export type SoundId =
   | 'swoosh'
   | 'laser'
   | 'wave'
-  | 'poof';
+  | 'poof'
+  // кафе Алмазика и мини-мир
+  | 'squeak'
+  | 'hiss';
 
 type Ctx = AudioContext;
 
@@ -219,6 +222,15 @@ export class Sfx {
         // волна после лазера и телепорт
         this.tone(200, t, 0.5, 'sine', 0.3, 800);
         [1175, 1568].forEach((f, i) => this.tone(f, t + 0.35 + i * 0.08, 0.2, 'sine', 0.2));
+        break;
+      case 'squeak':
+        // писк Алмазика: тоненькое «пи-и»
+        this.tone(1760, t, 0.09, 'sine', 0.3, 2300);
+        this.tone(2100, t + 0.1, 0.12, 'sine', 0.25, 2600);
+        break;
+      case 'hiss':
+        // змейка Шипелка: «ш-ш-ш»
+        this.hiss(t, 0.5, 5000, 0.3);
         break;
       case 'poof':
         // превращение: пуф и искорки
