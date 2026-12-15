@@ -418,7 +418,13 @@ export class MiniScene implements Scene {
     items.push({ y: a.y, draw: () => r.sprite(sq ? 'mini.almazikSqueak' : 'mini.almazik', sq ? MINI_SPRITES.almazikSqueak : MINI_SPRITES.almazik, a.x - 6, a.y - 12 - hop) });
     const s = FRIENDS.snake;
     const hiss = this.hissT > 0 && Math.floor(this.hissT / 150) % 2 === 1;
-    items.push({ y: s.y, draw: () => r.sprite(hiss ? 'mini.snakeHiss' : 'mini.snake', hiss ? MINI_SPRITES.snakeHiss : MINI_SPRITES.snake, s.x - 13, s.y - 12) });
+    items.push({
+      y: s.y,
+      draw: () => {
+        r.sprite(hiss ? 'mini.snakeHiss' : 'mini.snake', hiss ? MINI_SPRITES.snakeHiss : MINI_SPRITES.snake, s.x - 13, s.y - 12);
+        r.sprite('mini.snakeSpots', MINI_SPRITES.snakeSpots, s.x - 13, s.y - 12);
+      },
+    });
     items.push({ y: this.pushok.y, draw: () => r.pushok(this.pushok) });
     items.sort((p, q) => p.y - q.y);
     for (const it of items) it.draw();

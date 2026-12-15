@@ -14,6 +14,13 @@ export const MINI_PALETTE = {
   u: '#9466D6', // фиолетовый
   x: '#5E3B96', // темно-фиолетовый
   t: '#F2E3C6', // плитка кафе
+  // радужные пятнышки Шипелки (идеи Киры 06.12): красные, желтые, оранжевые, зеленые, синие, голубые, фиолетовые, розовые
+  h: '#EE4B3E',
+  i: '#FFF06A',
+  j: '#FF9A2E',
+  k: '#45C46B',
+  l: '#3D6FE0',
+  m: '#6FD0F5',
 } as const;
 
 const def = (rows: string[]): SpriteDef => ({ rows, palette: MINI_PALETTE });
@@ -81,26 +88,44 @@ function outlined(c: CharCanvas): string[] {
 }
 
 /** Змейка Шипелка 26×12: зеленая, волной, с пятнышками, глазками и язычком. */
+/** Изгиб тела Шипелки: высота середины тела в столбике x. */
+const snakeY = (x: number) => 8 + Math.round(Math.sin(x / 2.6) * 1.6);
+
+/** Змейка-королева Шипелка: золотая (пятнышки рисуются отдельным слоем, см. snakeSpots). */
 function snake(tongue: boolean): string[] {
   const c = new CharCanvas(26, 12);
   for (let x = 1; x <= 18; x++) {
-    const y = 8 + Math.round(Math.sin(x / 2.6) * 1.6);
+    const y = snakeY(x);
     const r = x < 4 ? 1 : 1.6;
-    for (let j = -2; j <= 2; j++) for (let i = -1; i <= 1; i++) if (Math.hypot(i, j) <= r) c.set(x + i, y + j, x % 4 === 0 && j === -1 ? 'K' : 'G');
+    for (let j = -2; j <= 2; j++) for (let i = -1; i <= 1; i++) if (Math.hypot(i, j) <= r) c.set(x + i, y + j, j === -2 ? 'q' : 'g');
   }
   // шейка вверх к голове
-  c.rect(18, 5, 3, 4, 'G');
+  c.rect(18, 5, 3, 4, 'g');
   // голова
-  for (let y = 0; y < 12; y++) for (let x = 0; x < 26; x++) if (Math.hypot((x + 0.5 - 21) / 3.6, (y + 0.5 - 4) / 2.6) <= 1) c.set(x, y, 'G');
-  c.set(20, 3, 'E').set(23, 3, 'E').set(20, 2, 'W').set(23, 2, 'W');
-  c.set(21, 6, 'Y').set(22, 6, 'Y');
+  for (let y = 0; y < 12; y++) for (let x = 0; x < 26; x++) if (Math.hypot((x + 0.5 - 21) / 3.6, (y + 0.5 - 4) / 2.6) <= 1) c.set(x, y, 'g');
+  c.set(19, 2, 'q').set(20, 2, 'q');
+  c.set(20, 3, 'E').set(23, 3, 'E');
+  c.set(21, 6, 'O').set(22, 6, 'O');
   const rows = outlined(c);
   if (!tongue) return rows;
   // язычок «ш-ш»
   const t = new CharCanvas(26, 12);
   t.blit(rows, 0, 0);
-  t.set(25, 5, 'J').set(25, 6, 'J');
+  t.set(25, 5, 'p').set(25, 6, 'p');
   return t.rows();
+}
+
+/**
+ * Радужные пятнышки Шипелки: отдельный слой поверх тела (в одном спрайте столько цветов
+ * не помещается в правило «не больше 9»). Тот же размер, что у snake.
+ */
+function snakeSpots(): string[] {
+  const c = new CharCanvas(26, 12);
+  const colors = ['h', 'i', 'j', 'k', 'l', 'm', 'u', 'p'];
+  [3, 5, 7, 9, 11, 13, 15, 17].forEach((x, n) => c.set(x, snakeY(x) + (n % 2 ? 1 : 0), colors[n]));
+  // два пятнышка на голове
+  c.set(22, 1, 'p').set(18, 4, 'k');
+  return c.rows();
 }
 
 /** Большая дверь из кафе в «Пики Пушок»: деревянная, полукругом сверху, с вывеской-алмазиком. */
@@ -164,6 +189,7 @@ export const MINI_SPRITES = {
   tiny: def(TINY),
   snake: def(snake(false)),
   snakeHiss: def(snake(true)),
+  snakeSpots: def(snakeSpots()),
   bigDoor: def(bigDoor()),
   miniDoor: def(miniDoor(false)),
   miniDoorOpen: def(miniDoor(true)),

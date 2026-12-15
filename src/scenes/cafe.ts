@@ -243,7 +243,10 @@ export class CafeScene implements Scene {
       y: s.y,
       draw: () => {
         const pos = toDoor(s.x, s.y);
-        scaled(r, pos.x, pos.y, shrink, () => sp(s.hissT > 0 && Math.floor(s.hissT / 150) % 2 ? 'snakeHiss' : 'snake', -13, -12));
+        scaled(r, pos.x, pos.y, shrink, () => {
+          sp(s.hissT > 0 && Math.floor(s.hissT / 150) % 2 ? 'snakeHiss' : 'snake', -13, -12);
+          sp('snakeSpots', -13, -12);
+        });
       },
     });
     for (const c of this.runners) {
