@@ -13,6 +13,8 @@ import { MusicScene } from './scenes/music';
 import { TalkScene } from './scenes/talk';
 import { HomeScene } from './scenes/home';
 import { DreamScene } from './scenes/dream';
+import { CafeScene } from './scenes/cafe';
+import { MiniScene } from './scenes/mini';
 import { drawRotate } from './scenes/rotate';
 import type { Game, Scene, SceneId } from './scenes/scene';
 import { createAdultPanel, type AdultPanel } from './ui/adult';
@@ -109,6 +111,10 @@ export class App {
         return new TalkScene(this.game);
       case 'dream':
         return new DreamScene(this.game);
+      case 'cafe':
+        return new CafeScene(this.game);
+      case 'mini':
+        return new MiniScene(this.game);
       default:
         return new HomeScene(this.game);
     }

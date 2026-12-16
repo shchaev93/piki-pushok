@@ -12,6 +12,7 @@ import { StarBoard } from './star-board';
 import { isNight, moodOf, morning, satietyNow, unseenUnlocks } from '../game/rules';
 import { DISH_SPRITES, FOOD_SPRITES, ITEM_ICONS, MUSIC_SPRITES, STAR_SPRITES } from '../sprites/items';
 import { drawCoins, drawSatiety, drawTalkRing } from './ui';
+import { MINI_SPRITES } from '../sprites/mini';
 import { HOME_SPRITES, SMALL_SPRITES, type HomeSpriteId, type SmallSpriteId } from '../sprites/home-objects';
 import { ICONS } from '../sprites/icons';
 import { DREAM_ICONS } from '../sprites/dream';
@@ -48,6 +49,8 @@ export const HOME_OBJECTS: HomeObject[] = [
 ];
 
 const FLOOR_Y = 58;
+/** Картинка с кафе Алмазика на стене, между окном и кухней. */
+const CAFE_PICTURE = { x: 116, y: 27 };
 /** Сколько летит продукт из лапок в кастрюльку, мс. */
 const FLY_MS = 500;
 
@@ -432,6 +435,8 @@ export class HomeScene implements Scene {
     for (const b of this.buttonRects(safe)) {
       list.push({ id: `btn:${b.id}`, x: b.x, y: b.y, w: 22, h: 22, onTap: () => this.tapButton(b.id) });
     }
+    // картинка на стене: кафе Драгоценного Алмазика (тап = туда)
+    list.push({ id: 'cafe', ...CAFE_PICTURE, w: 20, h: 17, onTap: () => this.tapCafe() });
     if (this.night) {
       list.push({ id: 'window', x: 74, y: 28, w: 28, h: 20, onTap: () => this.tapWindow() });
     }
@@ -529,7 +534,18 @@ export class HomeScene implements Scene {
     this.g.go(to[id]);
   }
 
-  private *wakeThenGo(to: 'talk' | 'cloud' | 'shop' | 'wardrobe' | 'music' | 'dream'): Script {
+  /** Картинка с кафе Алмазика: Пушок туда и идет. */
+  private tapCafe() {
+    this.sfx.play('tap');
+    if (this.sleeping) {
+      this.pushok.run('waking', this.wakeThenGo('cafe'));
+      return;
+    }
+    if (this.pushok.busy === 'waking') return;
+    this.g.go('cafe');
+  }
+
+  private *wakeThenGo(to: 'talk' | 'cloud' | 'shop' | 'wardrobe' | 'music' | 'dream' | 'cafe'): Script {
     yield* this.wakeScript();
     this.g.go(to);
   }
@@ -817,6 +833,8 @@ export class HomeScene implements Scene {
     r.rect(87, wy + 1, 1, 18, '#5A4650');
     r.rect(75, wy + 9, 26, 1, '#5A4650');
     r.rect(72, wy + 20, 32, 2, '#B9825A');
+    // картинка с кафе Алмазика
+    r.sprite('mini.picture', MINI_SPRITES.picture, CAFE_PICTURE.x, CAFE_PICTURE.y);
     // плинтус и пол
     r.rect(x0, FLOOR_Y, w, 1, '#5A4650');
     r.rect(x0, FLOOR_Y + 1, w, 2, '#E7B985');

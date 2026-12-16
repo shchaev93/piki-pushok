@@ -4,6 +4,7 @@ import { HATS } from './hats';
 import { FORM_SPRITES, HOSTESS_COSTUME, HOSTESS_FRAMES, WHO_ICONS } from './hostess';
 import { HOME_SPRITES, SMALL_SPRITES } from './home-objects';
 import { ICONS } from './icons';
+import { MINI_ICONS, MINI_SPRITES } from './mini';
 import { BIG_CLOUD, BUTTERFLY_FOLDED, BUTTERFLY_OPEN, DISH_SPRITES, FOOD_SPRITES, GUITARS, ITEM_ICONS, MUSIC_SPRITES, STAR_SPRITES } from './items';
 import { PUSHOK_FRAMES, pushokDef, type PushokFrame } from './pushok';
 import { SWEATER_ICONS, SWEATERS } from './sweaters';
@@ -33,6 +34,8 @@ export function allSprites(): Record<string, SpriteDef> {
   add('costume', HOSTESS_COSTUME);
   add('form', FORM_SPRITES);
   add('who', WHO_ICONS);
+  add('mini', MINI_SPRITES);
+  add('miniIcon', MINI_ICONS);
   out['cloud.big'] = BIG_CLOUD;
   out['butterfly.open'] = BUTTERFLY_OPEN;
   out['butterfly.folded'] = BUTTERFLY_FOLDED;
