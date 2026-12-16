@@ -22,6 +22,10 @@ type Scene = {
   laserArmed?: boolean;
   laseredCount?: number;
   teleports?: number;
+  petTricks?: number;
+  minis?: unknown[];
+  mouseSize?: string;
+  shield?: number;
 };
 type Dbg = { app: { frames: number; scene: Scene; targetCss(id: string): { x: number; y: number } | null } };
 
@@ -34,6 +38,7 @@ const scene = (page: Page) =>
       color: s.color, clear: s.clear, flying: s.flying, busy: s.pushok?.busy ?? null,
       hostess: s.hostess ? { busy: s.hostess.busy } : null,
       costume: s.costume, form: s.form, laserArmed: s.laserArmed, laseredCount: s.laseredCount, teleports: s.teleports,
+      petTricks: s.petTricks, minis: s.minis?.length ?? 0, mouseSize: s.mouseSize, shield: s.shield,
     };
   });
 const tap = async (page: Page, id: string) => {
@@ -246,4 +251,43 @@ test('дом мечты: костюм вампирши, превращения, 
   // три хлопка возвращают цвета и вещам после лазера
   for (let i = 0; i < 3; i++) await tap(page, 'btn:clap');
   await expect.poll(async () => (await scene(page)).laseredCount).toBe(0);
+});
+
+test('дом мечты: двор — питомцы Помадка показывают суперсилы, щелчок делает все темным', async ({ page }, info) => {
+  await start(page);
+  await enter(page, 'owner');
+  await tap(page, 'door:yard');
+  await expect.poll(async () => (await scene(page)).room, { timeout: 6000 }).toBe('yard');
+  expect((await scene(page)).hostess).not.toBeNull();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-dream-yard.png` });
+  // котик: сальто, потом огненный щит; хомячок: выходит малыш Мяуня; мышка: растет; попугай: лазеры
+  await tap(page, 'obj:cat');
+  await page.waitForTimeout(1100);
+  await tap(page, 'obj:cat');
+  await expect.poll(async () => (await scene(page)).shield).toBeGreaterThan(0);
+  await tap(page, 'obj:hamster');
+  await expect.poll(async () => (await scene(page)).minis, { timeout: 3000 }).toBe(1);
+  await tap(page, 'obj:mouse');
+  expect((await scene(page)).mouseSize).toBe('big');
+  await tap(page, 'obj:parrot');
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-dream-yard-pets.png` });
+  expect((await scene(page)).petTricks).toBe(5);
+  // качели
+  await tap(page, 'obj:swing');
+  await expect.poll(async () => (await scene(page)).busy).toBe('swing');
+  // во дворе прыскалки нет, щелчок делает все одного цвета, три хлопка возвращают цвета
+  const c = await page.evaluate(() => (window as unknown as { __piki: Dbg }).__piki.app.targetCss('btn:spray'));
+  expect(c).toBeNull();
+  await tap(page, 'btn:snap');
+  await expect.poll(async () => (await scene(page)).color).toBe('black');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-dream-yard-snap.png` });
+  for (let i = 0; i < 3; i++) await tap(page, 'btn:clap');
+  await expect.poll(async () => (await scene(page)).color).toBeNull();
+  // обратно в спальню
+  await tap(page, 'door:bedroom');
+  await expect.poll(async () => (await scene(page)).room, { timeout: 6000 }).toBe('bedroom');
+  expect((await save(page)).dream.room).toBe('bedroom');
 });

@@ -340,6 +340,140 @@ const BRUSHLET = ['OOO', 'OWO', 'OCO', 'OuO', 'OuO', '.O.'];
 /** Крышечка пасты, которая бьет по лбу. */
 const CAP = ['.OKO.', 'OtttO', 'OtYtO', '.OOO.'];
 
+// ---------- двор: площадка для котиков и питомцы Помадка ----------
+
+/** Дополняет строки точками до одной ширины (рисовать по-человечески, без подсчета точек). */
+const pad = (rows: string[]): string[] => {
+  const w = Math.max(...rows.map((r) => r.length));
+  return rows.map((r) => r.padEnd(w, '.'));
+};
+
+/** Котик Помадка: розовый, с золотым колокольчиком на ошейнике. */
+const PET_CAT = pad([
+  '.O....O',
+  'OPO..OPO',
+  'OPPOOPPO',
+  'OPPPPPPPO',
+  'OPEPPEPPO...O',
+  'OPPJPPPPO..OPO',
+  '.OPPqPPOOOOPO',
+  '.OPPPPPPPPPPO',
+  '.OPWWPPPPPPPO',
+  '.OPWWPPPPPPO',
+  '.OPO.OPO.OPO',
+  '.OO..OO..OO',
+]);
+
+/** Хомячок Помадка: рыженький, с розовым бантиком. */
+const PET_HAMSTER = pad([
+  '.OO.....OO',
+  'OPRO.JJORPO',
+  'ORRROJORRRO',
+  'ORRRRRRRRRO',
+  'OREWRRRREWRO',
+  'ORRRPRRPRRRO',
+  'ORRRRJJRRRRO',
+  '.ORWWWWWWRO',
+  '.ORWWWWWWRO',
+  '..OROOOORO',
+  '..OO....OO',
+]);
+
+/** Мышка-робот: серебристая, с антенкой и голубыми глазками. */
+const PET_MOUSE = pad([
+  '.....q',
+  '.....O',
+  '.OO.OSO.OO',
+  'OSSOSSSOSSO',
+  '.OSSSSSSSO',
+  '.OSCSSSCSO',
+  'OSSSSJSSSSO',
+  '.OSSSSSSSO..O',
+  '..OSqSSqSO.OO',
+  '..OOOOOOOOO',
+]);
+
+/** Попугай: яркий, как Ара. Красная головка, желтая грудка, синие крылья. */
+const PET_PARROT = pad([
+  '...OOOO',
+  '..OffffO',
+  '.OfWEffO',
+  '.OffffffO',
+  '.OffffWWO',
+  '..OfffWO',
+  '..OYYYYO',
+  '.OhYYYYhO',
+  'OhhYYYYhhO',
+  'OhhhYYhhhO',
+  '.OhhhhhhO',
+  '..OhhhhO',
+  '...OffO',
+  '...OffO',
+  '...OOO',
+]);
+
+/** Хомячок-малыш Мяуня (выходит из вкусняшки). */
+const MINI_HAMSTER = pad(['.O..O', 'ORRRRO', 'OEWREO', 'ORRPRO', '.OWWO', '..OO']);
+
+/** Заводная золотая мышка с ключиком на спинке. */
+const WINDUP_MOUSE = pad(['...Og.', '..OgO.', '.OqqqO.O', 'OEqqqqOO', 'OqqqqqO', '.OOOOO']);
+
+/** Золотые розы без колючек: три розочки на зеленых стебельках. */
+function goldRoses(): string[] {
+  const c = new CharCanvas(22, 14);
+  for (const x of [1, 8, 15]) {
+    c.rect(x + 2, 5, 1, 9, 'K');
+    c.set(x + 1, 9, 'G').set(x + 3, 11, 'G');
+    c.disc(x + 2.5, 3, 3, 3, 'q');
+    c.set(x + 2, 2, 'g').set(x + 3, 3, 'g').set(x + 2, 4, 'Y');
+  }
+  return c.rows();
+}
+
+/** Рама качелей: две золотые стойки и перекладина. */
+function swingFrame(): string[] {
+  const c = new CharCanvas(26, 32);
+  c.box(0, 0, 26, 3, 'q');
+  c.box(1, 2, 3, 30, 'g');
+  c.box(22, 2, 3, 30, 'g');
+  return c.rows();
+}
+
+/** Сиденье качелей: закрытое, с радужно-золотым мехом. */
+function swingSeat(): string[] {
+  const c = new CharCanvas(16, 7);
+  c.box(0, 0, 16, 7, 'q');
+  const fur = ['f', 'R', 'Y', 'G', 'C', 'h', 'V'];
+  for (let x = 1; x < 15; x++) c.set(x, 1, fur[x % fur.length]).set(x, 5, x % 2 ? 'q' : 'Y');
+  c.rect(1, 2, 14, 3, 'W');
+  return c.rows();
+}
+
+/** Мягкая горка: лесенка слева, розовый скат вправо. */
+function softSlide(): string[] {
+  const c = new CharCanvas(34, 30);
+  c.box(0, 0, 3, 30, 'g');
+  c.box(8, 0, 3, 30, 'g');
+  for (let y = 5; y < 30; y += 6) c.rect(2, y, 7, 2, 'q');
+  c.box(0, 0, 14, 4, 'V');
+  // широкий мягкий скат: розовые подушечки в полоску
+  for (let i = 0; i < 23; i++) {
+    const y = 1 + i;
+    c.rect(11 + i, y, 1, 7, 'O');
+    c.rect(11 + i, y + 1, 1, 5, i % 6 < 3 ? 'P' : 'W');
+  }
+  return c.rows();
+}
+
+/** Золотая жердочка попугая. */
+function perch(): string[] {
+  const c = new CharCanvas(20, 34);
+  c.box(0, 0, 20, 3, 'q');
+  c.box(8, 2, 4, 30, 'g');
+  c.box(3, 31, 14, 3, 'q');
+  return c.rows();
+}
+
 export const DREAM_SPRITES = {
   door: def(secretDoor()),
   doorOpen: def(secretDoorOpen()),
@@ -370,6 +504,17 @@ export const DREAM_SPRITES = {
   lantern: def(lantern()),
   brushlet: def(BRUSHLET),
   cap: def(CAP),
+  petCat: def(PET_CAT),
+  petHamster: def(PET_HAMSTER),
+  petMouse: def(PET_MOUSE),
+  petParrot: def(PET_PARROT),
+  miniHamster: def(MINI_HAMSTER),
+  windupMouse: def(WINDUP_MOUSE),
+  roses: def(goldRoses()),
+  swingFrame: def(swingFrame()),
+  swingSeat: def(swingSeat()),
+  slide: def(softSlide()),
+  perch: def(perch()),
 } as const;
 
 export type DreamSpriteId = keyof typeof DREAM_SPRITES;

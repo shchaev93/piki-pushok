@@ -75,7 +75,26 @@ export function snap(v: { color: ColorMode | null; clear: boolean }) {
 /** Сколько хлопков возвращают цвета. */
 export const CLAPS_TO_RESTORE = 3;
 
-export const ROOM_TEXT: Record<DreamRoom, string> = { bedroom: 'спальня', bath: 'ванная' };
+export const ROOM_TEXT: Record<DreamRoom, string> = { bedroom: 'спальня', bath: 'ванная', yard: 'двор с площадкой для котиков' };
+
+/** Питомцы во дворе (все называются Помадка) и их суперсилы. */
+export type Pet = 'cat' | 'hamster' | 'mouse' | 'parrot';
+export const PETS: readonly Pet[] = ['cat', 'hamster', 'mouse', 'parrot'];
+
+/** Для дневника и Пушка: что сделал питомец. */
+export const PET_EVENT = {
+  catSalto: 'котик Помадка сделал большое сальто, и пошла волна',
+  catFire: 'котик Помадка съел мороженое, стал огненным и поставил огненный щит',
+  hamster: 'хомячок Помадка сгрыз вкусняшку, и из нее вышел маленький хомячок Мяуня',
+  mouseBig: 'мышка-робот Помадка сказала «вкусно-вкусно» и стала большой, чтобы защищать',
+  mouseSmall: 'мышка-робот Помадка сказала «невкусно-невкусно» и стала маленькой, чтобы чинить гаджеты',
+  parrot: 'попугай Помадка играл с питомцами лазерами',
+} as const;
+
+/** Мышка-робот: «вкусно-вкусно» — большая, «невкусно-невкусно» — маленькая, потом снова обычная. */
+export type MouseSize = 'normal' | 'big' | 'small';
+export const nextMouseSize = (m: MouseSize): MouseSize => (m === 'normal' ? 'big' : m === 'big' ? 'small' : 'normal');
+export const MOUSE_SCALE: Record<MouseSize, number> = { normal: 1, big: 1.8, small: 0.6 };
 
 const COLOR_TEXT: Record<ColorMode, string> = {
   black: 'черное', white: 'белое', gray: 'серое', red: 'красное', purple: 'фиолетовое', laser: 'фиолетово-черное',
@@ -87,7 +106,7 @@ export function dreamStateText(room: DreamRoom): string {
   return [
     ROOM_TEXT[room],
     VISITOR_TEXT[v.visitor],
-    v.clear ? 'комната прозрачная' : '',
+    v.clear && room !== 'yard' ? 'комната прозрачная' : '',
     v.color ? `все ${COLOR_TEXT[v.color]}` : '',
     v.costume ? 'она в костюме вампирши' : '',
     v.form !== 'girl' ? formText(v.form) : '',
