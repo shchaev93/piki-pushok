@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CLAPS_TO_RESTORE, dreamStateText, dreamVisit, endDreamVisit, FORMS, nextColor, nextForm, pranksOn, snap, VISITORS } from '../src/game/dream';
+import {
+  CLAPS_TO_RESTORE, dreamStateText, dreamVisit, endDreamVisit, FORMS, MOUSE_SCALE, nextColor, nextForm, nextMouseSize, PET_EVENT, PETS, pranksOn, snap, VISITORS,
+} from '../src/game/dream';
+import { DREAM_SPRITES } from '../src/sprites/dream';
 import { defaultSave, sanitize } from '../src/save/schema';
 import { allSprites } from '../src/sprites';
 import { HOSTESS_COSTUME, HOSTESS_FRAMES, HOSTESS_H, HOSTESS_W } from '../src/sprites/hostess';
@@ -16,6 +19,7 @@ describe('дом мечты: кто пришел', () => {
     expect(defaultSave(now).dream).toEqual({ room: 'bedroom' });
     expect(sanitize({ dream: { sign: [0, 3, 2], room: 'bath' } }, now).dream).toEqual({ room: 'bath' });
     expect(sanitize({ dream: { room: 'кухня' } }, now).dream).toEqual({ room: 'bedroom' });
+    expect(sanitize({ dream: { room: 'yard' } }, now).dream).toEqual({ room: 'yard' });
     expect(sanitize({}, now).dream).toEqual({ room: 'bedroom' });
   });
 
@@ -88,5 +92,29 @@ describe('дом мечты: волшебство', () => {
       for (const v of Object.values(t.palette)) expect(v).toMatch(/^#[0-9a-f]{6}$/);
       expect(tintDef(def, 'red')).toBe(t); // из кэша
     }
+  });
+});
+
+describe('дом мечты: двор и питомцы Помадка', () => {
+  it('четыре питомца: котик, хомячок, мышка-робот и попугай; у каждого свой спрайт', () => {
+    expect(PETS).toEqual(['cat', 'hamster', 'mouse', 'parrot']);
+    for (const id of ['petCat', 'petHamster', 'petMouse', 'petParrot', 'miniHamster'] as const) expect(DREAM_SPRITES[id].rows.length, id).toBeGreaterThan(4);
+    for (const text of Object.values(PET_EVENT)) expect(text).toContain('Помадка');
+  });
+
+  it('мышка-робот: «вкусно-вкусно» — большая, «невкусно-невкусно» — маленькая, потом обычная', () => {
+    const seen = [];
+    let m = nextMouseSize('normal');
+    seen.push(m);
+    for (let i = 0; i < 2; i++) seen.push((m = nextMouseSize(m)));
+    expect(seen).toEqual(['big', 'small', 'normal']);
+    expect(MOUSE_SCALE.big).toBeGreaterThan(1);
+    expect(MOUSE_SCALE.small).toBeLessThan(1);
+  });
+
+  it('для Пушка: во дворе нет «прозрачной комнаты»', () => {
+    Object.assign(dreamVisit, { visitor: 'owner', clear: true, color: 'black' });
+    expect(dreamStateText('yard')).toBe('двор с площадкой для котиков, пришла хозяйка (она сама), все черное');
+    endDreamVisit();
   });
 });
