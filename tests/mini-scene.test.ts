@@ -57,3 +57,23 @@ describe('мини-домик: занятия на предметах', () => {
     expect(m.food).not.toBeNull();
   });
 });
+
+describe('мини-облачко: большие облачка', () => {
+  it('Пушок запрыгивает на большое облачко и спрыгивает обратно на волшебное', async () => {
+    const { miniVisit } = await import('../src/game/mini');
+    const m = scene();
+    miniVisit.place = 'cloud';
+    const c = new MiniScene((m as unknown as { g: never }).g);
+    c.jumpToBig(0);
+    run(c, 1200);
+    expect(c.onBig).toBe(0);
+    expect(c.pushok.busy).toBeNull();
+    const onBigY = c.pushok.y;
+    c.jumpOff();
+    expect(c.onBig).toBeNull();
+    run(c, 2000);
+    expect(c.pushok.y).toBe(c.cloudY + 4);
+    expect(c.pushok.y).not.toBe(onBigY);
+    miniVisit.place = 'home';
+  });
+});

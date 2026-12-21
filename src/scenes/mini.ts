@@ -52,6 +52,12 @@ interface Flyer {
 }
 
 /** Друзья в мини-домике: нижний центр. */
+/** Большие облачка в небе мини-облачка: на них Пушок запрыгивает (центр и верх). */
+const BIG_CLOUDS = [
+  { x: 40, y: 34 },
+  { x: 150, y: 48 },
+];
+
 const FRIENDS = { almazik: { x: 88, y: 92 }, snake: { x: 132, y: 98 } };
 
 export class MiniScene implements Scene {
@@ -77,6 +83,8 @@ export class MiniScene implements Scene {
   cloudY = 70;
   flyers: Flyer[] = [];
   private fallTo: number | null = null;
+  /** На каком большом облачке стоит Пушок (null = на волшебном). */
+  onBig: number | null = null;
 
   constructor(private g: Game) {
     this.pushok = new Pushok(() => g.sfx.play('hop'));
@@ -162,6 +170,7 @@ export class MiniScene implements Scene {
     } else {
       list.push({ id: 'sun', ...this.out(150, 8, 15, 15), onTap: () => this.tapSky() });
       list.push({ id: 'cloud', ...this.out(this.cloudX - 18, this.cloudY + 1, 36, 13), onTap: () => this.tapCloud() });
+      BIG_CLOUDS.forEach((c, i) => list.push({ id: `big:${i}`, ...this.out(c.x - 18, c.y, 36, 13), onTap: () => this.jumpToBig(i) }));
       this.flyers.forEach((f, i) => {
         if (!f.falling) list.push({ id: `fly:${i}`, ...this.out(f.x - 4, f.y - 4, 8, 8), onTap: () => this.catchFlyer(f) });
       });
@@ -318,9 +327,40 @@ export class MiniScene implements Scene {
   }
 
   /** Пушок прыгает с облачка, а облачко его ловит. */
+  /** Тап по большому облачку: Пушок прыгает на него. */
+  jumpToBig(i: number) {
+    const p = this.pushok;
+    if (p.busy || this.onBig === i) return;
+    const c = BIG_CLOUDS[i];
+    this.g.sfx.play('whee');
+    const self = this;
+    p.run('jump', (function* (): Script {
+      p.frame = 'hopStretch';
+      const sx = p.x;
+      const sy = p.y;
+      const tx = c.x;
+      const ty = c.y + 3;
+      const top = Math.min(sy, ty) - 18;
+      yield* tween(650, (t) => {
+        p.x = sx + (tx - sx) * t;
+        // дуга через верх: вверх до top, потом вниз на облачко
+        const base = sy + (ty - sy) * t;
+        p.y = base - Math.sin(Math.PI * t) * (Math.min(sy, ty) - top);
+      });
+      p.x = tx;
+      p.y = ty;
+      self.onBig = i;
+      self.g.sfx.play('boing');
+      p.frame = 'happy2';
+      yield* wait(200);
+      p.frame = 'base';
+    })());
+  }
+
   jumpOff() {
     const p = this.pushok;
     if (p.busy) return;
+    this.onBig = null;
     this.g.sfx.play('whee');
     const self = this;
     const land = Math.max(30, Math.min(W - 30, this.cloudX + (Math.random() < 0.5 ? -1 : 1) * (25 + Math.random() * 30)));
@@ -336,13 +376,13 @@ export class MiniScene implements Scene {
       const top = p.y;
       const mx = p.x;
       yield* tween(CONFIG.mini.fallMs, (t) => {
-        p.y = top + (sy - top) * t * t;
+        p.y = top + (self.cloudY + 4 - top) * t * t;
         p.x = mx + (land - mx) * t;
       });
       self.fallTo = null;
       self.cloudX = land;
       p.x = land;
-      p.y = sy;
+      p.y = self.cloudY + 4;
       self.g.sfx.play('boing');
       yield* wait(150);
       p.frame = 'meditate';
@@ -467,8 +507,9 @@ export class MiniScene implements Scene {
       for (let i = 0; i < 24; i++) if ((Math.floor(this.time / 400) + i) % 5) r.rect((i * 41) % W, (i * 23) % 60 + 2, 1, 1, '#FFF6C8');
       r.sprite('mini.moon', MOON, 151, 8);
     } else r.sprite('mini.sun', SUN, 150, 8);
-    r.sprite('icon.cloud', ICONS.cloud, 20, 20);
-    r.sprite('icon.cloud', ICONS.cloud, 110, 40);
+    r.sprite('icon.cloud', ICONS.cloud, 96, 12);
+    // большие облачка: на них можно запрыгнуть
+    for (const c of BIG_CLOUDS) r.sprite('cloud.big', BIG_CLOUD, c.x - 18, c.y);
     for (const f of this.flyers) {
       if (f.kind === 'apple') r.sprite('food.apple', FOOD_SPRITES.apple, Math.round(f.x) - 6, Math.round(f.y) - 6);
       else if (f.kind === 'coin') r.sprite('item.coin', COIN, Math.round(f.x) - 2, Math.round(f.y) - 2);
@@ -478,6 +519,11 @@ export class MiniScene implements Scene {
       }
     }
     r.pushok(this.pushok);
+    // Пушок стоит в большом облачке: облачко спереди, как у волшебного
+    if (this.onBig !== null) {
+      const c = BIG_CLOUDS[this.onBig];
+      r.sprite('cloud.big', BIG_CLOUD, c.x - 18, c.y);
+    }
     r.sprite('cloud.big', BIG_CLOUD, Math.round(this.cloudX) - 18, this.cloudY + 1);
   }
 
