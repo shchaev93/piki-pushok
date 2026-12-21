@@ -11,6 +11,7 @@ import { FURN_PALETTE, HOME_SPRITES, SMALL_SPRITES } from '../sprites/home-objec
 import { ICONS } from '../sprites/icons';
 import { BIG_CLOUD, BUTTERFLY_COLORS, butterfly, COIN, DISH_SPRITES, FOOD_SPRITES, GUITARS, ITEM_ICONS } from '../sprites/items';
 import { MINI_ICONS, MINI_SPRITES } from '../sprites/mini';
+import { activityScript, drawRope } from './activities';
 import { HOME_OBJECTS } from './home';
 import { Particles } from './particles';
 import type { Game, Scene } from './scene';
@@ -67,6 +68,8 @@ export class MiniScene implements Scene {
   /** Мини-еда на столике в самом малюсеньком мире. */
   food: { id: keyof typeof MINI_FOOD_TEXT; t: number } | null = null;
   squeakT = 0;
+  /** Скакалка крутится: угол, или null. */
+  ropeAngle: number | null = null;
   hissT = 0;
   // облачко
   night = false;
@@ -220,21 +223,32 @@ export class MiniScene implements Scene {
     const o = HOME_OBJECTS.find((x) => x.id === id)!;
     const g = this.g;
     g.sfx.play('tap');
-    if (id === 'table' && miniVisit.depth >= MAX_DEPTH) {
-      // самый малюсенький столик: там мини-еда, какая именно — Пушок сам узнает
+    if (id === 'table') {
+      // столик в мини-мире: там мини-еда, какая именно — Пушок сам узнает
       const food = pickMiniFood();
       this.food = { id: food, t: 0 };
-      g.store.update((s) => logEvent(s, `нашел на малюсеньком столике ${MINI_FOOD_TEXT[food]}`));
+      g.store.update((s) => logEvent(s, `нашел на маленьком столике ${MINI_FOOD_TEXT[food]}`));
       this.pushok.run('eat', this.goEat(o.rest.x, o.rest.y));
       return;
     }
-    const p = this.pushok;
-    const self = this;
-    p.run(id, (function* (): Script {
-      yield* p.hopTo(o.rest.x, o.rest.y);
-      yield* p.joy(2);
-      self.g.sfx.play('joy');
-    })());
+    // остальные предметы: те же занятия, что в большом домике (кроватка, скакалка, батут...)
+    this.ropeAngle = null;
+    const k = this.k;
+    this.pushok.run(
+      id,
+      activityScript(o, {
+        pushok: this.pushok,
+        sfx: g.sfx,
+        spawn: (sp, x, y, vx, vy, life) => {
+          const q = this.out(x, y, 0, 0);
+          this.particles.spawn(sp, q.x, q.y, vx * k, vy * k, life);
+        },
+        setRope: (a) => (this.ropeAngle = a),
+        onTable: () => {},
+        // на кухне мини-мира Пушок только нюхает кастрюльку и радуется (большая кухня осталась дома)
+        onKitchen: () => this.pushok.run(null, this.pushok.joy(2)),
+      }),
+    );
   }
 
   private *goEat(x: number, y: number): Script {
@@ -408,9 +422,15 @@ export class MiniScene implements Scene {
     for (let y = FLOOR + 12; y < H; y += 10) r.rect(0, y, W, 1, '#E5BF90');
     r.rect(68, 78, 40, 9, '#F7C6D3');
 
+    const p = this.pushok;
+    const rope = this.ropeAngle;
     const items: { y: number; draw: () => void }[] = HOME_OBJECTS.map((o) => ({
       y: o.y + HOME_SPRITES[o.sprite].rows.length,
-      draw: () => r.sprite(`home.${o.sprite}`, HOME_SPRITES[o.sprite], o.x, o.y),
+      draw: () => {
+        if (o.id === 'rope' && rope !== null) return; // скакалка в лапках у Пушка
+        const sprite = o.id === 'bed' && p.overlay ? 'bedSleep' : o.sprite;
+        r.sprite(`home.${sprite}`, HOME_SPRITES[sprite], o.x, o.y);
+      },
     }));
     const a = FRIENDS.almazik;
     const sq = this.squeakT > 0;
@@ -425,7 +445,15 @@ export class MiniScene implements Scene {
         r.sprite('mini.snakeSpots', MINI_SPRITES.snakeSpots, s.x - 13, s.y - 12);
       },
     });
-    items.push({ y: this.pushok.y, draw: () => r.pushok(this.pushok) });
+    items.push({
+      y: p.sortY ?? p.y,
+      draw: () => {
+        if (rope !== null) drawRope(r, p, rope, false);
+        r.pushok(p);
+        if (p.overlay) r.sprite(`home.${p.overlay.sprite}`, HOME_SPRITES[p.overlay.sprite], p.overlay.x, p.overlay.y);
+        if (rope !== null) drawRope(r, p, rope, true);
+      },
+    });
     items.sort((p, q) => p.y - q.y);
     for (const it of items) it.draw();
   }
