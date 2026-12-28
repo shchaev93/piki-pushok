@@ -1,7 +1,7 @@
 import type { SpriteDef } from './grid';
 import { DREAM_ICONS, DREAM_SPRITES } from './dream';
 import { HATS } from './hats';
-import { FORM_SPRITES, HOSTESS_COSTUME, HOSTESS_FRAMES, WHO_ICONS } from './hostess';
+import { FORM_SPRITES, HOSTESS_COSTUME, HOSTESS_FRAMES, HOSTESS_WITCH, WHO_ICONS, WITCH_ITEMS } from './hostess';
 import { HOME_SPRITES, SMALL_SPRITES } from './home-objects';
 import { ICONS } from './icons';
 import { MINI_ICONS, MINI_SPRITES } from './mini';
@@ -32,6 +32,8 @@ export function allSprites(): Record<string, SpriteDef> {
   add('dreamIcon', DREAM_ICONS);
   add('hostess', HOSTESS_FRAMES);
   add('costume', HOSTESS_COSTUME);
+  add('witch', HOSTESS_WITCH);
+  add('witchItem', WITCH_ITEMS);
   add('form', FORM_SPRITES);
   add('who', WHO_ICONS);
   add('mini', MINI_SPRITES);

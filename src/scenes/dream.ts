@@ -3,7 +3,7 @@ import type { Target } from '../engine/input';
 import type { Rect } from '../engine/layout';
 import type { Renderer } from '../engine/renderer';
 import {
-  CLAPS_TO_RESTORE, dreamVisit, formText, MOUSE_SCALE, nextColor, nextForm, nextMouseSize, PET_EVENT, PETS, pranksOn, snap, VISITOR_EVENT, VISITORS,
+  CLAPS_TO_RESTORE, dreamVisit, formText, MOUSE_SCALE, nextColor, nextCostume, nextForm, nextMouseSize, PET_EVENT, PETS, pranksOn, snap, VISITOR_EVENT, VISITORS,
   type MouseSize, type Pet, type Visitor,
 } from '../game/dream';
 import { logEvent } from '../game/journal';
@@ -14,7 +14,7 @@ import { Hostess } from '../pushok/hostess';
 import type { DreamRoom } from '../save/schema';
 import { DREAM_ICONS, DREAM_SPRITES, RAINBOW, type DreamSpriteId } from '../sprites/dream';
 import type { SpriteDef } from '../sprites/grid';
-import { FORM_SPRITES, HOSTESS_COSTUME, HOSTESS_FRAMES, HOSTESS_H, HOSTESS_W, WHO_ICONS, type FormSprite } from '../sprites/hostess';
+import { FORM_SPRITES, HOSTESS_COSTUME, HOSTESS_FRAMES, HOSTESS_H, HOSTESS_W, HOSTESS_WITCH, WHO_ICONS, WITCH_ITEMS, type FormSprite } from '../sprites/hostess';
 import { tintColor } from '../sprites/tint';
 import { STAR_SPRITES } from '../sprites/items';
 import type { Action, Magic } from '../talk/api';
@@ -121,6 +121,10 @@ interface Mini {
 }
 
 const SALTO_MS = 900;
+/** Метелка летает за подарком. */
+const BROOM_MS = 1800;
+/** Подарок лежит у ног. */
+const GIFT_MS = 4000;
 const SHIELD_MS = 2600;
 const NIBBLE_MS = 800;
 const PARROT_MS = 1200;
@@ -182,6 +186,10 @@ export class DreamScene implements Scene {
   private doorOpen = false;
   /** Прозрачность комнаты: 1 — видна, почти 0 — прозрачная (видно двор). */
   roomAlpha: number;
+  /** Метелка ведьмы в полете за подарком (мс), null — рядом с хозяйкой. */
+  broomTrip: number | null = null;
+  /** Принесенный подарок у ног хозяйки (сколько еще лежит, мс). */
+  gift = 0;
   claps = 0;
   /** Сколько раз вещи подшутили (для тестов). */
   pranks = 0;
@@ -254,6 +262,13 @@ export class DreamScene implements Scene {
   }
   get costume() {
     return dreamVisit.costume;
+  }
+  get witch() {
+    return dreamVisit.witch;
+  }
+  /** Подарок от метелки лежит у ног (для проверок). */
+  get giftShown() {
+    return this.gift > 0;
   }
   get form() {
     return dreamVisit.form;
@@ -470,6 +485,7 @@ export class DreamScene implements Scene {
   private tapHostess() {
     const k = this.hostess!;
     if (dreamVisit.costume) return this.transform();
+    if (dreamVisit.witch) return this.callBroom();
     if (k.busy) return;
     this.g.sfx.play('joy');
     k.run('joy', k.joy(2, 4));
@@ -481,13 +497,43 @@ export class DreamScene implements Scene {
   private toggleCostume() {
     const k = this.hostess;
     if (!k) return;
-    dreamVisit.costume = !dreamVisit.costume;
+    const wasWitch = dreamVisit.witch;
+    nextCostume(dreamVisit);
     dreamVisit.form = 'girl';
     this.laserArmed = false;
+    this.broomTrip = null;
     this.g.sfx.play('poof');
     for (let i = 0; i < 10; i++) this.particles.spawn('sparkle', k.x + (Math.random() - 0.5) * 20, k.y - Math.random() * 28, (Math.random() - 0.5) * 20, -10, 700);
-    this.g.store.update((s) => logEvent(s, dreamVisit.costume ? 'она надела костюм вампирши' : 'она сняла костюм вампирши'));
+    const text = dreamVisit.costume
+      ? 'она надела костюм вампирши'
+      : dreamVisit.witch
+        ? 'она сняла костюм вампирши и надела костюм ведьмы: шляпа, черное платье, в кармашке летучая мышка-кот, рядом летающая метелка'
+        : wasWitch
+          ? 'она сняла костюм ведьмы'
+          : 'она сняла костюм вампирши';
+    this.g.store.update((s) => logEvent(s, text));
     k.run('joy', k.joy(1, 3));
+  }
+
+  /** Ведьма зовет метелку: метелка улетает за подарком и приносит его к ногам. */
+  callBroom() {
+    if (this.broomTrip) return;
+    this.broomTrip = 0;
+    this.g.sfx.play('wiggle');
+    this.hostess?.run('magic', this.hostess.pose('snap', 260));
+  }
+
+  /** Где сейчас метелка: рядом с хозяйкой или в полете за подарком. */
+  private broomAt() {
+    const k = this.hostess!;
+    const homeX = k.x - 26;
+    const homeY = k.y + k.lift - 16 + Math.round(Math.sin(this.time / 300) * 2);
+    const t = this.broomTrip;
+    if (t === null || t >= BROOM_MS) return { x: homeX, y: homeY };
+    const e = t / BROOM_MS;
+    // улетает вверх и вбок, исчезает за краем и возвращается с подарком
+    const away = Math.sin(e * Math.PI);
+    return { x: homeX + away * 60, y: homeY - away * 70 };
   }
 
   /** В костюме: девочка → летучая мышь → котик-вампир → зайчик-вампир → девочка. */
@@ -1147,6 +1193,19 @@ export class DreamScene implements Scene {
     this.time += dt;
     this.pushok.update(dt);
     this.hostess?.update(dt);
+    if (this.broomTrip !== null) {
+      const was = this.broomTrip;
+      this.broomTrip += dt;
+      if (was < BROOM_MS && this.broomTrip >= BROOM_MS) {
+        this.broomTrip = null;
+        this.gift = GIFT_MS;
+        const k = this.hostess;
+        this.g.sfx.play('joy');
+        if (k) this.particles.burst(k.x + 12, k.y - 6, 6);
+        this.g.store.update((s) => logEvent(s, 'летающая метелка принесла ей подарок'));
+      }
+    }
+    if (this.gift > 0) this.gift = Math.max(0, this.gift - dt);
     if (this.wave && (this.wave.t += dt) > 700) this.wave = null;
     if (this.beam && (this.beamSound -= dt) <= 0) {
       this.beamSound = 260;
@@ -1275,8 +1334,28 @@ export class DreamScene implements Scene {
       const form = dreamVisit.form;
       if (form === 'girl') {
         const f = this.laserArmed ? 'laser' : k.displayFrame;
-        const set = dreamVisit.costume ? HOSTESS_COSTUME : HOSTESS_FRAMES;
-        r.sprite(`${dreamVisit.costume ? 'costume' : 'hostess'}.${f}`, set[f], Math.round(k.x) - Math.floor(HOSTESS_W / 2), Math.round(k.y + k.lift) - HOSTESS_H);
+        const set = dreamVisit.costume ? HOSTESS_COSTUME : dreamVisit.witch ? HOSTESS_WITCH : HOSTESS_FRAMES;
+        const name = dreamVisit.costume ? 'costume' : dreamVisit.witch ? 'witch' : 'hostess';
+        const left = Math.round(k.x) - Math.floor(HOSTESS_W / 2);
+        const top = Math.round(k.y + k.lift) - HOSTESS_H;
+        if (dreamVisit.witch) {
+          const b = this.broomAt();
+          r.sprite('witchItem.broom', WITCH_ITEMS.broom, Math.round(b.x) - 11, Math.round(b.y));
+        }
+        r.sprite(`${name}.${f}`, set[f], left, top);
+        if (dreamVisit.witch) {
+          r.sprite('witchItem.hat', WITCH_ITEMS.hat, left + 3, top - 8);
+          if (this.gift > 0) {
+            // подарок: розовая коробочка с золотой ленточкой
+            const gx = Math.round(k.x) - 18;
+            const gy = Math.round(k.y) - 7;
+            r.rect(gx - 1, gy - 1, 9, 8, '#5A4650');
+            r.rect(gx, gy, 7, 6, '#F4A0A8');
+            r.rect(gx + 3, gy, 1, 6, '#F5C542');
+            r.rect(gx, gy + 2, 7, 1, '#F5C542');
+            r.rect(gx + 2, gy - 2, 3, 1, '#F5C542');
+          }
+        }
         return;
       }
       // превращения летают: тень на полу, машут крыльями
@@ -1525,7 +1604,8 @@ export class DreamScene implements Scene {
         drawButton(r, b, 'btn.talk', STAR_SPRITES.talk);
         drawTalkRing(r, b.x + 11, b.y + 11, this.g.talk, this.time);
       } else if (b.id === 'costume' || b.id === 'laser') {
-        drawButton(r, b, `who.${b.id}`, WHO_ICONS[b.id], 0, b.id === 'laser' && this.laserArmed);
+        const icon = b.id === 'costume' && dreamVisit.costume ? 'witch' : b.id;
+        drawButton(r, b, `who.${icon}`, WHO_ICONS[icon], 0, b.id === 'laser' && this.laserArmed);
       } else drawButton(r, b, `dreamIcon.${b.id}`, DREAM_ICONS[b.id], 0, b.id === 'clap');
     }
   }

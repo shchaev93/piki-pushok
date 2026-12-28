@@ -30,6 +30,8 @@ export const dreamVisit = {
   /** Хозяйка в костюме вампирши и в кого превратилась. */
   costume: false,
   form: 'girl' as Form,
+  /** Хозяйка в костюме ведьмы (шляпа, черное платье, летающая метелка). */
+  witch: false,
   /** Вещи, в которые попал лазер из глаз (комната:вещь): они фиолетово-черные, пока не хлопнут три раза. */
   lasered: new Set<string>(),
 };
@@ -42,6 +44,7 @@ export function endDreamVisit() {
   dreamVisit.clear = false;
   dreamVisit.costume = false;
   dreamVisit.form = 'girl';
+  dreamVisit.witch = false;
   dreamVisit.lasered = new Set();
 }
 
@@ -109,9 +112,19 @@ export function dreamStateText(room: DreamRoom): string {
     v.clear && room !== 'yard' ? 'комната прозрачная' : '',
     v.color ? `все ${COLOR_TEXT[v.color]}` : '',
     v.costume ? 'она в костюме вампирши' : '',
+    v.witch ? 'она в костюме ведьмы, с летающей метелкой' : '',
     v.form !== 'girl' ? formText(v.form) : '',
     v.lasered.size ? `лазер из ее глаз перекрасил вещей: ${v.lasered.size}` : '',
   ]
     .filter(Boolean)
     .join(', ');
+}
+
+/** Кнопка костюма по кругу: без костюма → вампирша → ведьма → без костюма. */
+export function nextCostume(v: { costume: boolean; witch: boolean }) {
+  if (v.costume) {
+    v.costume = false;
+    v.witch = true;
+  } else if (v.witch) v.witch = false;
+  else v.costume = true;
 }

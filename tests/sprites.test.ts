@@ -99,7 +99,7 @@ describe('Все спрайты корректны', () => {
       // радужные вещи дома мечты: радуга — это семь цветов сама по себе
       const rainbow = /^dream\.(window|jacuzzi|curtain|paper|swingSeat)$/.test(name);
       // хозяйка дома: волосы в два тона, кожа, карие глаза, щечки, платье с пояском, ободок; в костюме — плащ и юбка
-      const person = /^(hostess|costume|who)\./.test(name);
+      const person = /^(hostess|costume|witch|who)\./.test(name);
       expect(used.size, name).toBeLessThanOrEqual(rainbow ? 14 : person ? 11 : 9);
     }
   });

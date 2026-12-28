@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CLAPS_TO_RESTORE, dreamStateText, dreamVisit, endDreamVisit, FORMS, MOUSE_SCALE, nextColor, nextForm, nextMouseSize, PET_EVENT, PETS, pranksOn, snap, VISITORS,
+  CLAPS_TO_RESTORE, dreamStateText, dreamVisit, endDreamVisit, FORMS, MOUSE_SCALE, nextColor, nextCostume, nextForm, nextMouseSize, PET_EVENT, PETS, pranksOn, snap, VISITORS,
 } from '../src/game/dream';
 import { DREAM_SPRITES } from '../src/sprites/dream';
 import { defaultSave, sanitize } from '../src/save/schema';
 import { allSprites } from '../src/sprites';
-import { HOSTESS_COSTUME, HOSTESS_FRAMES, HOSTESS_H, HOSTESS_W } from '../src/sprites/hostess';
+import { HOSTESS_COSTUME, HOSTESS_FRAMES, HOSTESS_H, HOSTESS_W, HOSTESS_WITCH, WITCH_ITEMS } from '../src/sprites/hostess';
 import { COLOR_MODES, tintColor, tintDef } from '../src/sprites/tint';
 
 describe('дом мечты: кто пришел', () => {
@@ -73,7 +73,7 @@ describe('дом мечты: волшебство', () => {
     Object.assign(dreamVisit, { visitor: 'owner', color: null, clear: false, costume: true, form: 'bunny', lasered: new Set(['bath:towel', 'bath:soap']) });
     expect(dreamStateText('bath')).toBe('ванная, пришла хозяйка (она сама), она в костюме вампирши, превратилась в зайчика-вампира, лазер из ее глаз перекрасил вещей: 2');
     endDreamVisit();
-    expect(dreamVisit).toEqual({ inside: false, visitor: 'owner', color: null, clear: false, costume: false, form: 'girl', lasered: new Set() });
+    expect(dreamVisit).toEqual({ inside: false, visitor: 'owner', color: null, clear: false, costume: false, form: 'girl', witch: false, lasered: new Set() });
     expect(dreamStateText('bedroom')).toBe('спальня, пришла хозяйка (она сама)');
   });
 
@@ -118,3 +118,35 @@ describe('дом мечты: двор и питомцы Помадка', () => {
     endDreamVisit();
   });
 });
+
+describe('костюм ведьмы', () => {
+  it('кнопка костюма по кругу: без костюма, вампирша, ведьма, снова без костюма', () => {
+    const v = { costume: false, witch: false };
+    nextCostume(v);
+    expect(v).toEqual({ costume: true, witch: false });
+    nextCostume(v);
+    expect(v).toEqual({ costume: false, witch: true });
+    nextCostume(v);
+    expect(v).toEqual({ costume: false, witch: false });
+  });
+
+  it('кадры ведьмы того же размера, что и обычные; черное платье, шляпа и метелка есть', () => {
+    expect(Object.keys(HOSTESS_WITCH)).toEqual(Object.keys(HOSTESS_FRAMES));
+    for (const f of Object.values(HOSTESS_WITCH)) {
+      expect(f.rows.length).toBe(HOSTESS_H);
+      expect(f.rows[0].length).toBe(HOSTESS_W);
+    }
+    expect(HOSTESS_WITCH.base.rows.slice(20, 24).join('')).not.toContain('u'.repeat(5));
+    expect(WITCH_ITEMS.hat.rows.join('')).toContain('b');
+    expect(WITCH_ITEMS.broom.rows.join('')).toMatch(/Y{5}/);
+  });
+
+  it('Пушок знает, что она в костюме ведьмы', () => {
+    endDreamVisit();
+    dreamVisit.witch = true;
+    expect(dreamStateText('bedroom')).toBe('спальня, пришла хозяйка (она сама), она в костюме ведьмы, с летающей метелкой');
+    endDreamVisit();
+    expect(dreamVisit.witch).toBe(false);
+  });
+});
+
