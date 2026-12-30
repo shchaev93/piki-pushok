@@ -1,5 +1,6 @@
 import { CharCanvas, type SpriteDef } from './grid';
 import { FURN_PALETTE } from './home-objects';
+import * as H from './dream-house';
 
 // Дом мечты: клубнично-золотисто-радужный. Палитра домика плюс свои цвета
 // (строчные буквы, чтобы не путать с общими): золото, фиолетовый, клубника, радуга.
@@ -475,6 +476,47 @@ function perch(): string[] {
 }
 
 export const DREAM_SPRITES = {
+  // вторая часть дома мечты (Кира, 28.12.2026)
+  rainbowBed: def(H.rainbowBed()),
+  bedHand: def(H.bedHand()),
+  iceCream: def(H.iceCream()),
+  crown: def(H.crown()),
+  teddy: def(H.teddy()),
+  cupcake: def(H.cupcake()),
+  wardrobeMorningOpen: def(H.wardrobeOpen(false)),
+  wardrobeEveningOpen: def(H.wardrobeOpen(true)),
+  rainbowDoor: def(H.rainbowDoor()),
+  signKitchen: def(H.sign('kitchen')),
+  signMusic: def(H.sign('music')),
+  signShops: def(H.sign('shops')),
+  signGarage: def(H.sign('garage')),
+  stove: def(H.stove()),
+  pan: def(H.pan()),
+  egg: def(H.egg()),
+  fridge: def(H.fridge(false)),
+  fridgeOpen: def(H.fridge(true)),
+  cabbage: def(H.cabbage()),
+  kitchenTable: def(H.kitchenTable()),
+  teaDrop: def(H.teaDrop()),
+  goldMic: def(H.goldMic()),
+  goldGuitar: def(H.goldGuitar()),
+  piano: def(H.piano()),
+  flute: def(H.flute()),
+  drum: def(H.drum()),
+  bells: def(H.bells()),
+  carWhite: def(H.car('white')),
+  carRainbow: def(H.car('rainbow')),
+  carGold: def(H.car('gold')),
+  carRed: def(H.car('red')),
+  carPurple: def(H.car('purple')),
+  carBlack: def(H.car('black')),
+  carGray: def(H.car('gray')),
+  dreamCatcherShop: def(H.dreamCatcherShop()),
+  shoeShop: def(H.shoeShop()),
+  brushShop: def(H.brushShop()),
+  dreamCatcher: def(H.dreamCatcher()),
+  shoes: def(H.shoes()),
+  eBrush: def(H.eBrush()),
   door: def(secretDoor()),
   doorOpen: def(secretDoorOpen()),
   strawberry: def(STRAWBERRY),

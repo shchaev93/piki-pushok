@@ -32,6 +32,8 @@ export const dreamVisit = {
   form: 'girl' as Form,
   /** Хозяйка в костюме ведьмы (шляпа, черное платье, летающая метелка). */
   witch: false,
+  /** Какую машинку она выбрала (null — пока не выбирала). */
+  car: null as string | null,
   /** Вещи, в которые попал лазер из глаз (комната:вещь): они фиолетово-черные, пока не хлопнут три раза. */
   lasered: new Set<string>(),
 };
@@ -45,6 +47,7 @@ export function endDreamVisit() {
   dreamVisit.costume = false;
   dreamVisit.form = 'girl';
   dreamVisit.witch = false;
+  dreamVisit.car = null;
   dreamVisit.lasered = new Set();
 }
 
@@ -78,7 +81,30 @@ export function snap(v: { color: ColorMode | null; clear: boolean }) {
 /** Сколько хлопков возвращают цвета. */
 export const CLAPS_TO_RESTORE = 3;
 
-export const ROOM_TEXT: Record<DreamRoom, string> = { bedroom: 'спальня', bath: 'ванная', yard: 'двор с площадкой для котиков' };
+export const ROOM_TEXT: Record<DreamRoom, string> = {
+  bedroom: 'спальня с радужной кроватью',
+  bath: 'ванная',
+  yard: 'двор с площадкой для котиков',
+  hall: 'золотой коридор',
+  kitchen: 'радужная кухня',
+  music: 'радужная музыкальная комната',
+  shops: 'магазины: ловцы снов, ботиночки, электрощетки',
+  garage: 'место, где она выбирает машинку',
+};
+
+/** Что дает добрая рука из кровати (по кругу). */
+export const HAND_GIFTS = ['iceCream', 'crown', 'teddy', 'cupcake', 'strawberry'] as const;
+export type HandGift = (typeof HAND_GIFTS)[number];
+export const HAND_GIFT_TEXT: Record<HandGift, string> = {
+  iceCream: 'мороженое',
+  crown: 'корону',
+  teddy: 'мишку',
+  cupcake: 'пирожное',
+  strawberry: 'клубничку',
+};
+
+/** Машинки (Кира, 28.12.2026): белая, радужная, золотая, красная, фиолетовая, может быть черная и серая. */
+export const CAR_TEXT = { white: 'белую', rainbow: 'радужную', gold: 'золотую', red: 'красную', purple: 'фиолетовую', black: 'черную', gray: 'серую' } as const;
 
 /** Питомцы во дворе (все называются Помадка) и их суперсилы. */
 export type Pet = 'cat' | 'hamster' | 'mouse' | 'parrot';
@@ -113,6 +139,7 @@ export function dreamStateText(room: DreamRoom): string {
     v.color ? `все ${COLOR_TEXT[v.color]}` : '',
     v.costume ? 'она в костюме вампирши' : '',
     v.witch ? 'она в костюме ведьмы, с летающей метелкой' : '',
+    v.car ? `она выбрала ${v.car} машинку` : '',
     v.form !== 'girl' ? formText(v.form) : '',
     v.lasered.size ? `лазер из ее глаз перекрасил вещей: ${v.lasered.size}` : '',
   ]
