@@ -3,9 +3,10 @@ import type { Target } from '../engine/input';
 import type { Rect } from '../engine/layout';
 import type { Renderer } from '../engine/renderer';
 import {
-  CLAPS_TO_RESTORE, dreamVisit, formText, MOUSE_SCALE, nextColor, nextForm, nextMouseSize, PET_EVENT, PETS, pranksOn, snap, VISITOR_EVENT, VISITORS,
-  type MouseSize, type Pet, type Visitor,
+  CAR_TEXT, CLAPS_TO_RESTORE, dreamVisit, formText, HAND_GIFT_TEXT, HAND_GIFTS, MOUSE_SCALE, nextColor, nextCostume, nextForm, nextMouseSize, PET_EVENT, PETS, pranksOn, snap, VISITOR_EVENT, VISITORS,
+  type HandGift, type MouseSize, type Pet, type Visitor,
 } from '../game/dream';
+import { CAR_COLORS, type CarColor } from '../sprites/dream-house';
 import { logEvent } from '../game/journal';
 import { during, Pushok, wait, type Script } from '../pushok/actor';
 import { dress } from '../pushok/dress';
@@ -14,7 +15,7 @@ import { Hostess } from '../pushok/hostess';
 import type { DreamRoom } from '../save/schema';
 import { DREAM_ICONS, DREAM_SPRITES, RAINBOW, type DreamSpriteId } from '../sprites/dream';
 import type { SpriteDef } from '../sprites/grid';
-import { FORM_SPRITES, HOSTESS_COSTUME, HOSTESS_FRAMES, HOSTESS_H, HOSTESS_W, WHO_ICONS, type FormSprite } from '../sprites/hostess';
+import { FORM_SPRITES, HOSTESS_COSTUME, HOSTESS_FRAMES, HOSTESS_H, HOSTESS_W, HOSTESS_WITCH, WHO_ICONS, WITCH_ITEMS, type FormSprite } from '../sprites/hostess';
 import { tintColor } from '../sprites/tint';
 import { STAR_SPRITES } from '../sprites/items';
 import type { Action, Magic } from '../talk/api';
@@ -65,6 +66,7 @@ const BEDROOM: Thing[] = [
   { id: 'mirror', sprite: 'mirror', x: 140, y: 28 },
   { id: 'carpet', sprite: 'carpet', x: 60, y: 76 },
   { id: 'flashlight', sprite: 'flashlight', x: 152, y: 64 },
+  { id: 'bed', sprite: 'rainbowBed', x: 4, y: 72 },
 ];
 
 const BATH: Thing[] = [
@@ -73,11 +75,55 @@ const BATH: Thing[] = [
   { id: 'jacuzzi', sprite: 'jacuzzi', x: 80, y: 46 },
   { id: 'toilet', sprite: 'toilet', x: 140, y: 50 },
   { id: 'paper', sprite: 'paper', x: 155, y: 48 },
-  { id: 'paste', sprite: 'paste', x: 145, y: 31 },
-  { id: 'brush', sprite: 'brushStand', x: 160, y: 22 },
-  { id: 'spray', sprite: 'spray', x: 170, y: 26 },
-  { id: 'soap', sprite: 'soap', x: 181, y: 33 },
+  // полочка сдвинута влево: справа дверь в золотой коридор
+  { id: 'paste', sprite: 'paste', x: 119, y: 31 },
+  { id: 'brush', sprite: 'brushStand', x: 134, y: 22 },
+  { id: 'spray', sprite: 'spray', x: 144, y: 26 },
+  { id: 'soap', sprite: 'soap', x: 155, y: 33 },
 ];
+
+/** Радужная кухня. */
+const KITCHEN: Thing[] = [
+  { id: 'stove', sprite: 'stove', x: 34, y: 34 },
+  { id: 'pan', sprite: 'pan', x: 38, y: 30 },
+  { id: 'fridge', sprite: 'fridge', x: 150, y: 18 },
+  { id: 'table', sprite: 'kitchenTable', x: 80, y: 64 },
+];
+
+/** Радужная музыкальная комната: все золотое. */
+const MUSIC: Thing[] = [
+  { id: 'mic', sprite: 'goldMic', x: 34, y: 28 },
+  { id: 'guitar', sprite: 'goldGuitar', x: 54, y: 28 },
+  { id: 'piano', sprite: 'piano', x: 80, y: 32 },
+  { id: 'flute', sprite: 'flute', x: 90, y: 26 },
+  { id: 'drum', sprite: 'drum', x: 134, y: 66 },
+  { id: 'bells', sprite: 'bells', x: 94, y: 8 },
+];
+
+/** Магазины: ловцы снов, ботиночки, электрощетки с насадками. */
+const SHOPS: Thing[] = [
+  { id: 'dreamCatcherShop', sprite: 'dreamCatcherShop', x: 32, y: 18 },
+  { id: 'shoeShop', sprite: 'shoeShop', x: 78, y: 18 },
+  { id: 'brushShop', sprite: 'brushShop', x: 124, y: 18 },
+];
+
+const CAR_SPRITE: Record<CarColor, DreamSpriteId> = {
+  white: 'carWhite', rainbow: 'carRainbow', gold: 'carGold', red: 'carRed', purple: 'carPurple', black: 'carBlack', gray: 'carGray',
+};
+/** Где она выбирает машинку: два ряда машинок. */
+const GARAGE: Thing[] = CAR_COLORS.map((c, i) => ({
+  id: `car_${c}`,
+  sprite: CAR_SPRITE[c],
+  x: i < 5 ? 30 + i * 30 : 60 + (i - 5) * 60,
+  y: i < 5 ? 42 : 92,
+}));
+
+/** Что выбирают в магазинах. */
+const SHOP_ITEM: Record<string, { sprite: DreamSpriteId; text: string }> = {
+  dreamCatcherShop: { sprite: 'dreamCatcher', text: 'в магазине ловцов снов она выбрала ловец снов' },
+  shoeShop: { sprite: 'shoes', text: 'в магазине ботиночек она выбрала ботиночки' },
+  brushShop: { sprite: 'eBrush', text: 'в магазине электрощеток она выбрала электрощетку с насадками' },
+};
 
 /** Двор: площадка для котиков и питомцы Помадка. */
 const YARD: Thing[] = [
@@ -105,9 +151,31 @@ const ROOM_DOORS: Record<DreamRoom, RoomDoor[]> = {
     { x: 168, y: FLOOR - 40, to: 'bath', enterX: 30 },
     { x: 3, y: FLOOR - 40, to: 'yard', enterX: 160 },
   ],
-  bath: [{ x: 4, y: FLOOR - 40, to: 'bedroom', enterX: 166 }],
+  bath: [
+    { x: 4, y: FLOOR - 40, to: 'bedroom', enterX: 166 },
+    { x: 168, y: FLOOR - 40, to: 'hall', enterX: 30 },
+  ],
   yard: [{ x: 166, y: FLOOR - 40, to: 'bedroom', enterX: 30 }],
+  // золотой коридор: двери в кухню, музыкальную комнату (радужная, на сто замков), магазины и к машинкам
+  hall: [
+    { x: 4, y: FLOOR - 40, to: 'bath', enterX: 166 },
+    { x: 46, y: FLOOR - 40, to: 'kitchen', enterX: 30 },
+    { x: 86, y: FLOOR - 40, to: 'music', enterX: 30 },
+    { x: 126, y: FLOOR - 40, to: 'shops', enterX: 30 },
+    { x: 166, y: FLOOR - 40, to: 'garage', enterX: 30 },
+  ],
+  kitchen: [{ x: 4, y: FLOOR - 40, to: 'hall', enterX: 57 }],
+  music: [{ x: 4, y: FLOOR - 40, to: 'hall', enterX: 97 }],
+  shops: [{ x: 4, y: FLOOR - 40, to: 'hall', enterX: 137 }],
+  garage: [{ x: 4, y: FLOOR - 40, to: 'hall', enterX: 150 }],
 };
+
+/** Табличка над дверью коридора. */
+const HALL_SIGN: Partial<Record<DreamRoom, DreamSpriteId>> = { kitchen: 'signKitchen', music: 'signMusic', shops: 'signShops', garage: 'signGarage' };
+
+/** «Golden»: золотой микрофон, она поет (мелодия своя, простая, вверх-вниз). */
+const GOLDEN_NOTES = [523, 587, 659, 784, 659, 784, 880, 784, 659, 587, 523];
+const PIANO_NOTES = [262, 294, 330, 349, 392, 440, 494, 523];
 
 /** Дверь из этой комнаты в комнату to (или первая). */
 const doorTo = (from: DreamRoom, to: DreamRoom) => ROOM_DOORS[from].find((d) => d.to === to) ?? ROOM_DOORS[from][0];
@@ -121,6 +189,16 @@ interface Mini {
 }
 
 const SALTO_MS = 900;
+/** Метелка летает за подарком. */
+const BROOM_MS = 1800;
+/** Подарок лежит у ног. */
+const GIFT_MS = 4000;
+/** Рука из кровати: вылезает, держит подарок, прячется. */
+const HAND_MS = 2600;
+const EGG_MS = 900;
+const SING_MS = 3600;
+const CAR_MS = 1600;
+const SHOP_MS = 2200;
 const SHIELD_MS = 2600;
 const NIBBLE_MS = 800;
 const PARROT_MS = 1200;
@@ -152,6 +230,17 @@ const REGROW_MS = 700;
 
 const sz = (s: DreamSpriteId) => ({ w: DREAM_SPRITES[s].rows[0].length, h: DREAM_SPRITES[s].rows.length });
 
+/** Стены и пол комнат: спальня и ванная фиолетовые, коридор золотой, кухня и музыка радужные. */
+const WALLS: Partial<Record<DreamRoom, { wall: string; dot: string; floor: string; line: string; rainbow?: boolean }>> = {
+  bedroom: { wall: '#E6D7F8', dot: '#F5C542', floor: '#A27BDB', line: '#9466D6' },
+  bath: { wall: '#E6D7F8', dot: '#F5C542', floor: '#A27BDB', line: '#9466D6' },
+  hall: { wall: '#FFE58A', dot: '#D9A21E', floor: '#F5C542', line: '#D9A21E' },
+  kitchen: { wall: '#FFF1BF', dot: '#FFFFFF', floor: '#F7A9C0', line: '#E8457A', rainbow: true },
+  music: { wall: '#FFF1BF', dot: '#F5C542', floor: '#F5C542', line: '#D9A21E', rainbow: true },
+  shops: { wall: '#FBE3EC', dot: '#F5C542', floor: '#E7B985', line: '#B9825A' },
+  garage: { wall: '#E8EAF0', dot: '#CBD2DE', floor: '#CBD2DE', line: '#A7AFBF' },
+};
+
 /** Цвета луча фонарика по кругу (светится любым цветом). */
 const BEAM = ['#FFE58A', '#F7A9C0', '#8ECDF2', '#9BD38A', '#C9A6E8', '#F5A04A'];
 /** Силуэты на стене от фонарика. */
@@ -182,6 +271,24 @@ export class DreamScene implements Scene {
   private doorOpen = false;
   /** Прозрачность комнаты: 1 — видна, почти 0 — прозрачная (видно двор). */
   roomAlpha: number;
+  /** Метелка ведьмы в полете за подарком (мс), null — рядом с хозяйкой. */
+  broomTrip: number | null = null;
+  /** Принесенный подарок у ног хозяйки (сколько еще лежит, мс). */
+  gift = 0;
+  /** Добрая рука из кровати: сколько еще видна и что держит. */
+  hand: { ms: number; gift: HandGift } | null = null;
+  handNext = 0;
+  /** Открытые шкафы в спальне. */
+  openWardrobes = new Set<string>();
+  eggFlip = 0;
+  fridgeOpen = false;
+  steam = 0;
+  singing = 0;
+  pianoKey = 0;
+  /** Выбранная машинка выезжает вперед. */
+  carDrive: { id: string; ms: number } | null = null;
+  /** Покупка из магазина летит к хозяйке. */
+  shopPop: { sprite: DreamSpriteId; x: number; y: number; ms: number } | null = null;
   claps = 0;
   /** Сколько раз вещи подшутили (для тестов). */
   pranks = 0;
@@ -255,12 +362,28 @@ export class DreamScene implements Scene {
   get costume() {
     return dreamVisit.costume;
   }
+  get witch() {
+    return dreamVisit.witch;
+  }
+  /** Подарок от метелки лежит у ног (для проверок). */
+  get giftShown() {
+    return this.gift > 0;
+  }
   get form() {
     return dreamVisit.form;
   }
+  get handShown() {
+    return this.hand?.gift ?? null;
+  }
+  get wardrobesOpen() {
+    return [...this.openWardrobes];
+  }
+  get car() {
+    return dreamVisit.car;
+  }
 
   private get things(): Thing[] {
-    return this.room === 'bedroom' ? BEDROOM : this.room === 'bath' ? BATH : YARD;
+    return { bedroom: BEDROOM, bath: BATH, yard: YARD, hall: [], kitchen: KITCHEN, music: MUSIC, shops: SHOPS, garage: GARAGE }[this.room];
   }
 
   private thing(id: string) {
@@ -369,6 +492,12 @@ export class DreamScene implements Scene {
 
   private goRoom(d: RoomDoor) {
     if (this.pushok.busy === 'walk') return;
+    if (this.room === 'hall' && d.to === 'music' && dreamVisit.visitor !== 'owner') {
+      // радужная дверь на сто замков: замков нет только перед хозяйкой
+      this.g.sfx.play('nope');
+      this.wobble.set('door:music', 500);
+      return;
+    }
     const to = d.to;
     this.g.sfx.play('tap');
     const k = this.hostess;
@@ -386,20 +515,166 @@ export class DreamScene implements Scene {
     this.g.go('home');
   }
 
+  /** Новые вещи дома мечты (кровать, кухня, музыка, машинки, магазины). true — тап обработан. */
+  private tapHouse(id: string): boolean {
+    const k = this.hostess;
+    const log = (text: string) => this.g.store.update((s) => logEvent(s, text));
+    const parents = pranksOn(dreamVisit.visitor);
+    if (id === 'bed') {
+      if (this.hand) return true;
+      const gift = HAND_GIFTS[this.handNext++ % HAND_GIFTS.length];
+      this.hand = { ms: HAND_MS, gift };
+      this.g.sfx.play('magic');
+      const b = this.thing('bed');
+      for (let i = 0; i < 8; i++) this.particles.spawn('sparkle', b.x + 18 + Math.random() * 14, b.y + 4, (Math.random() - 0.5) * 20, -14, 700);
+      log(`из радужной кровати вылезла добрая рука и дала ей ${HAND_GIFT_TEXT[gift]}`);
+      return true;
+    }
+    if (this.room === 'kitchen') {
+      const t = this.thing(id === 'pan' ? 'stove' : id);
+      if (!t) return false;
+      const { w } = sz(t.sprite);
+      if (parents && !this.flyers.length && (id === 'stove' || id === 'pan' || id === 'fridge' || id === 'table')) {
+        // кухня шутит только над мамой и папой
+        this.g.talk.rec.hold(2500);
+        if (id === 'fridge') this.fly(null, DREAM_SPRITES.cabbage, 'dream.cabbage', t.x + w / 2, t.y + 14, 7);
+        else if (id === 'table') for (let i = 0; i < 3; i++) this.later(i * 200, () => this.fly(null, DREAM_SPRITES.teaDrop, 'dream.teaDrop', t.x + 7 + i * 12, t.y + 4, 8, (i - 1) * 24, 0));
+        else {
+          this.g.sfx.play('boing');
+          this.fly(null, DREAM_SPRITES.egg, 'dream.egg', t.x + 9, t.y - 4, 8);
+        }
+        log(
+          id === 'fridge'
+            ? 'холодильник на кухне кинул сухой капустой в маму или папу'
+            : id === 'table'
+              ? 'чашки на кухне бросились чаем в маму или папу'
+              : 'сковородка на кухне кинула яичницу в маму или папу',
+        );
+        return true;
+      }
+      if (id === 'stove' || id === 'pan') {
+        if (this.eggFlip > 0) return true;
+        this.eggFlip = EGG_MS;
+        this.g.sfx.play('boing');
+        log('на радужной кухне сковородка подбросила яичницу');
+        return true;
+      }
+      if (id === 'fridge') {
+        this.fridgeOpen = !this.fridgeOpen;
+        this.g.sfx.play(this.fridgeOpen ? 'creak' : 'tap');
+        if (this.fridgeOpen) log('она открыла радужный холодильник');
+        return true;
+      }
+      if (id === 'table') {
+        this.steam = 2000;
+        this.g.sfx.play('pop');
+        this.particles.spawn('heart', t.x + 20, t.y - 4, 0, -10, 900);
+        log('она попила чай за кухонным столом');
+        return true;
+      }
+      return false;
+    }
+    if (this.room === 'music') {
+      const t = this.thing(id);
+      if (!t) return false;
+      const { w } = sz(t.sprite);
+      const notes = (n: number) => {
+        for (let i = 0; i < n; i++) this.particles.spawn('note', t.x + w / 2 + (Math.random() - 0.5) * 10, t.y + 4, (Math.random() - 0.5) * 20, -14, 900);
+      };
+      switch (id) {
+        case 'mic': {
+          if (this.singing > 0) return true;
+          const sing = () => {
+            this.singing = SING_MS;
+            this.g.sfx.sing(GOLDEN_NOTES, 0.3);
+            log('она спела "Golden" в золотой микрофон');
+          };
+          if (!k) sing();
+          else
+            k.run('mic', (function* (): Script {
+              yield* k.walkTo(t.x + 14, FLOOR + 26);
+              sing();
+              yield* k.joy(2, 3);
+            })());
+          return true;
+        }
+        case 'guitar':
+          for (const [i, f] of [330, 415, 494].entries()) this.later(i * 70, () => this.g.sfx.piano(f));
+          this.wobble.set('guitar', 500);
+          notes(3);
+          log('она поиграла на золотой гитаре');
+          return true;
+        case 'piano':
+          this.g.sfx.piano(PIANO_NOTES[this.pianoKey++ % PIANO_NOTES.length]);
+          notes(1);
+          if (this.pianoKey % PIANO_NOTES.length === 1) log('она поиграла на пианино');
+          return true;
+        case 'flute':
+          this.g.sfx.sing([784, 880, 988], 0.18);
+          notes(2);
+          log('она подудела в золотую дудку');
+          return true;
+        case 'drum':
+          this.g.sfx.drum();
+          this.wobble.set('drum', 300);
+          this.shake = 120;
+          return true;
+        case 'bells':
+          for (const [i, f] of [1047, 1319, 1568].entries()) this.later(i * 90, () => this.g.sfx.piano(f));
+          this.wobble.set('bells', 600);
+          notes(2);
+          return true;
+      }
+      return false;
+    }
+    if (this.room === 'garage' && id.startsWith('car_')) {
+      const color = id.slice(4) as CarColor;
+      dreamVisit.car = CAR_TEXT[color];
+      this.carDrive = { id, ms: CAR_MS };
+      this.g.sfx.play('whee');
+      const t = this.thing(id);
+      for (let i = 0; i < 6; i++) this.particles.spawn('sparkle', t.x + Math.random() * 26, t.y, (Math.random() - 0.5) * 20, -12, 700);
+      log(`она выбрала ${CAR_TEXT[color]} машинку`);
+      return true;
+    }
+    if (this.room === 'shops' && SHOP_ITEM[id]) {
+      if (this.shopPop) return true;
+      const t = this.thing(id);
+      const item = SHOP_ITEM[id];
+      this.shopPop = { sprite: item.sprite, x: t.x + 16, y: t.y + 14, ms: SHOP_MS };
+      this.g.sfx.play('catch');
+      if (k) k.run('shop', (function* (): Script {
+        yield* k.walkTo(t.x + 20, FLOOR + 26);
+        yield* k.joy(1, 3);
+      })());
+      log(item.text);
+      return true;
+    }
+    return false;
+  }
+
   tapThing(id: string) {
     if (this.gone.has(id)) return;
     if (pranksOn(dreamVisit.visitor) && this.room === 'bath' && this.prank(id)) return;
     const k = this.hostess;
     if (this.room === 'yard' && this.tapYard(id)) return;
+    if (this.tapHouse(id)) return;
     switch (id) {
       case 'wardrobeMorning':
       case 'wardrobeEvening': {
-        // там секретики: шкаф только покачивается (хозяйка сначала подходит к нему)
+        // шкаф открывается (Кира, 28.12.2026) и закрывается (хозяйка сначала подходит к нему)
         const t = this.thing(id);
         const open = () => {
-          this.g.sfx.play('wiggle');
-          this.wobble.set(id, 600);
+          const was = this.openWardrobes.has(id);
+          if (was) this.openWardrobes.delete(id);
+          else this.openWardrobes.add(id);
+          this.g.sfx.play(was ? 'wiggle' : 'creak');
+          this.wobble.set(id, 300);
           this.particles.spawn('heart', t.x + 14, t.y + 20, 0, -12, 700);
+          if (!was)
+            this.g.store.update((s) =>
+              logEvent(s, id === 'wardrobeMorning' ? 'она открыла утренний гардероб: платья, ободки и маски-очки' : 'она открыла вечерний шкаф: там лучшие пижамы (какие - секретик)'),
+            );
         };
         if (!k) return open();
         k.run(id, (function* (): Script {
@@ -425,11 +700,11 @@ export class DreamScene implements Scene {
         return;
       case 'spray':
         this.g.sfx.play('spray');
-        for (let i = 0; i < 8; i++) this.particles.spawn(i % 2 ? 'heart' : 'bubble', 174 + Math.random() * 4, 18, -10 - Math.random() * 30, -6 + Math.random() * 12, 900);
+        for (let i = 0; i < 8; i++) this.particles.spawn(i % 2 ? 'heart' : 'bubble', 148 + Math.random() * 4, 18, -10 - Math.random() * 30, -6 + Math.random() * 12, 900);
         return;
       case 'soap':
         this.g.sfx.play('pop');
-        this.particles.burst(185, 20, 6, 'bubble');
+        this.particles.burst(159, 20, 6, 'bubble');
         return;
       case 'paper':
         this.g.sfx.play('swoosh');
@@ -470,6 +745,7 @@ export class DreamScene implements Scene {
   private tapHostess() {
     const k = this.hostess!;
     if (dreamVisit.costume) return this.transform();
+    if (dreamVisit.witch) return this.callBroom();
     if (k.busy) return;
     this.g.sfx.play('joy');
     k.run('joy', k.joy(2, 4));
@@ -481,13 +757,43 @@ export class DreamScene implements Scene {
   private toggleCostume() {
     const k = this.hostess;
     if (!k) return;
-    dreamVisit.costume = !dreamVisit.costume;
+    const wasWitch = dreamVisit.witch;
+    nextCostume(dreamVisit);
     dreamVisit.form = 'girl';
     this.laserArmed = false;
+    this.broomTrip = null;
     this.g.sfx.play('poof');
     for (let i = 0; i < 10; i++) this.particles.spawn('sparkle', k.x + (Math.random() - 0.5) * 20, k.y - Math.random() * 28, (Math.random() - 0.5) * 20, -10, 700);
-    this.g.store.update((s) => logEvent(s, dreamVisit.costume ? 'она надела костюм вампирши' : 'она сняла костюм вампирши'));
+    const text = dreamVisit.costume
+      ? 'она надела костюм вампирши'
+      : dreamVisit.witch
+        ? 'она сняла костюм вампирши и надела костюм ведьмы: шляпа, черное платье, в кармашке летучая мышка-кот, рядом летающая метелка'
+        : wasWitch
+          ? 'она сняла костюм ведьмы'
+          : 'она сняла костюм вампирши';
+    this.g.store.update((s) => logEvent(s, text));
     k.run('joy', k.joy(1, 3));
+  }
+
+  /** Ведьма зовет метелку: метелка улетает за подарком и приносит его к ногам. */
+  callBroom() {
+    if (this.broomTrip) return;
+    this.broomTrip = 0;
+    this.g.sfx.play('wiggle');
+    this.hostess?.run('magic', this.hostess.pose('snap', 260));
+  }
+
+  /** Где сейчас метелка: рядом с хозяйкой или в полете за подарком. */
+  private broomAt() {
+    const k = this.hostess!;
+    const homeX = k.x - 26;
+    const homeY = k.y + k.lift - 16 + Math.round(Math.sin(this.time / 300) * 2);
+    const t = this.broomTrip;
+    if (t === null || t >= BROOM_MS) return { x: homeX, y: homeY };
+    const e = t / BROOM_MS;
+    // улетает вверх и вбок, исчезает за краем и возвращается с подарком
+    const away = Math.sin(e * Math.PI);
+    return { x: homeX + away * 60, y: homeY - away * 70 };
   }
 
   /** В костюме: девочка → летучая мышь → котик-вампир → зайчик-вампир → девочка. */
@@ -1147,6 +1453,30 @@ export class DreamScene implements Scene {
     this.time += dt;
     this.pushok.update(dt);
     this.hostess?.update(dt);
+    if (this.broomTrip !== null) {
+      const was = this.broomTrip;
+      this.broomTrip += dt;
+      if (was < BROOM_MS && this.broomTrip >= BROOM_MS) {
+        this.broomTrip = null;
+        this.gift = GIFT_MS;
+        const k = this.hostess;
+        this.g.sfx.play('joy');
+        if (k) this.particles.burst(k.x + 12, k.y - 6, 6);
+        this.g.store.update((s) => logEvent(s, 'летающая метелка принесла ей подарок'));
+      }
+    }
+    if (this.gift > 0) this.gift = Math.max(0, this.gift - dt);
+    if (this.hand && (this.hand.ms -= dt) <= 0) this.hand = null;
+    if (this.eggFlip > 0) this.eggFlip = Math.max(0, this.eggFlip - dt);
+    if (this.steam > 0) this.steam = Math.max(0, this.steam - dt);
+    if (this.singing > 0) {
+      this.singing = Math.max(0, this.singing - dt);
+      const m = this.room === 'music' ? this.thing('mic') : null;
+      if (m && Math.floor(this.singing / 300) !== Math.floor((this.singing + dt) / 300))
+        this.particles.spawn('note', m.x + 5 + (Math.random() - 0.5) * 12, m.y - 2, (Math.random() - 0.5) * 18, -14, 1000);
+    }
+    if (this.carDrive && (this.carDrive.ms -= dt) <= 0) this.carDrive = null;
+    if (this.shopPop && (this.shopPop.ms -= dt) <= 0) this.shopPop = null;
     if (this.wave && (this.wave.t += dt) > 700) this.wave = null;
     if (this.beam && (this.beamSound -= dt) <= 0) {
       this.beamSound = 260;
@@ -1229,14 +1559,26 @@ export class DreamScene implements Scene {
     const w = Math.ceil(v.x1 - v.x0) + 2;
     const y0 = Math.floor(v.y0) - 1;
     const yEnd = Math.ceil(v.y1) + 1;
-    r.rect(x0, y0, w, FLOOR - y0, '#E6D7F8');
+    const room = this.room;
+    const look = WALLS[room] ?? WALLS.bedroom!;
+    if (look.rainbow) {
+      // радужные стены: мягкие полоски радуги
+      const bands = ['#FBD0D2', '#FDE3C8', '#FFF1BF', '#DDF1D6', '#D6EEFB', '#DCDFF8', '#EADCF8'];
+      const bh = Math.ceil((FLOOR - y0) / bands.length);
+      bands.forEach((col, i) => r.rect(x0, y0 + i * bh, w, bh + 1, col));
+    } else r.rect(x0, y0, w, FLOOR - y0, look.wall);
     for (let y = 6; y < FLOOR - 4; y += 12) {
-      for (let x = Math.floor(x0 / 16) * 16 + (y % 24 ? 8 : 0); x < x0 + w; x += 16) r.rect(x, y, 1, 1, '#F5C542');
+      for (let x = Math.floor(x0 / 16) * 16 + (y % 24 ? 8 : 0); x < x0 + w; x += 16) r.rect(x, y, 1, 1, look.dot);
+    }
+    if (room === 'bedroom') {
+      // радужная спальня: радужная полоска под потолком
+      const top = Math.max(y0, 0);
+      ['#F2575B', '#F5A04A', '#F5C542', '#9BD38A', '#8ECDF2', '#7C86E8', '#C9A6E8'].forEach((col, i) => r.rect(x0, top + i, w, 1, col));
     }
     r.rect(x0, FLOOR - 3, w, 3, '#F5C542'); // золотой плинтус
     r.rect(x0, FLOOR, w, 1, '#5A4650');
-    r.rect(x0, FLOOR + 1, w, yEnd - FLOOR - 1, '#A27BDB');
-    for (let y = FLOOR + 10; y < yEnd; y += 10) r.rect(x0, y, w, 1, '#9466D6');
+    r.rect(x0, FLOOR + 1, w, yEnd - FLOOR - 1, look.floor);
+    for (let y = FLOOR + 10; y < yEnd; y += 10) r.rect(x0, y, w, 1, look.line);
   }
 
   /** Двор за прозрачной комнатой: трава и забор из радужных и золотых дощечек. */
@@ -1275,8 +1617,28 @@ export class DreamScene implements Scene {
       const form = dreamVisit.form;
       if (form === 'girl') {
         const f = this.laserArmed ? 'laser' : k.displayFrame;
-        const set = dreamVisit.costume ? HOSTESS_COSTUME : HOSTESS_FRAMES;
-        r.sprite(`${dreamVisit.costume ? 'costume' : 'hostess'}.${f}`, set[f], Math.round(k.x) - Math.floor(HOSTESS_W / 2), Math.round(k.y + k.lift) - HOSTESS_H);
+        const set = dreamVisit.costume ? HOSTESS_COSTUME : dreamVisit.witch ? HOSTESS_WITCH : HOSTESS_FRAMES;
+        const name = dreamVisit.costume ? 'costume' : dreamVisit.witch ? 'witch' : 'hostess';
+        const left = Math.round(k.x) - Math.floor(HOSTESS_W / 2);
+        const top = Math.round(k.y + k.lift) - HOSTESS_H;
+        if (dreamVisit.witch) {
+          const b = this.broomAt();
+          r.sprite('witchItem.broom', WITCH_ITEMS.broom, Math.round(b.x) - 11, Math.round(b.y));
+        }
+        r.sprite(`${name}.${f}`, set[f], left, top);
+        if (dreamVisit.witch) {
+          r.sprite('witchItem.hat', WITCH_ITEMS.hat, left + 3, top - 8);
+          if (this.gift > 0) {
+            // подарок: розовая коробочка с золотой ленточкой
+            const gx = Math.round(k.x) - 18;
+            const gy = Math.round(k.y) - 7;
+            r.rect(gx - 1, gy - 1, 9, 8, '#5A4650');
+            r.rect(gx, gy, 7, 6, '#F4A0A8');
+            r.rect(gx + 3, gy, 1, 6, '#F5C542');
+            r.rect(gx, gy + 2, 7, 1, '#F5C542');
+            r.rect(gx + 2, gy - 2, 3, 1, '#F5C542');
+          }
+        }
         return;
       }
       // превращения летают: тень на полу, машут крыльями
@@ -1303,9 +1665,13 @@ export class DreamScene implements Scene {
       if (this.roomAlpha < 1) this.drawYard(r);
       c.globalAlpha = this.roomAlpha;
       this.drawWalls(r);
-      for (const d of ROOM_DOORS[this.room]) r.sprite('dream.roomDoor', DREAM_SPRITES.roomDoor, d.x, d.y);
+      this.drawDoors(r);
       if (this.room === 'bedroom') this.drawBedroom(r);
-      else this.drawBath(r);
+      else if (this.room === 'bath') this.drawBath(r);
+      else if (this.room === 'kitchen') this.drawKitchen(r);
+      else if (this.room === 'music') this.drawMusic(r);
+      else if (this.room === 'shops') this.drawShops(r);
+      else if (this.room === 'garage') this.drawGarage(r);
     }
     c.globalAlpha = 1;
     r.tint = null;
@@ -1358,7 +1724,22 @@ export class DreamScene implements Scene {
       r.sprite('dream.curtain', curtain, win.x + 36, win.y - 2);
     });
     r.rect(win.x - 10, win.y - 3, 58, 2, '#D9A21E'); // золотой карниз
-    for (const id of ['wardrobeMorning', 'wardrobeEvening', 'carpet', 'flashlight']) this.drawThing(r, this.thing(id));
+    for (const id of ['wardrobeMorning', 'wardrobeEvening', 'carpet', 'flashlight']) {
+      const open = this.openWardrobes.has(id);
+      this.drawThing(r, this.thing(id), open ? (id === 'wardrobeMorning' ? 'wardrobeMorningOpen' : 'wardrobeEveningOpen') : undefined);
+    }
+    // радужная кровать и добрая рука из нее (Кира, 28.12.2026)
+    const bed = this.thing('bed');
+    if (this.hand) {
+      const e = 1 - this.hand.ms / HAND_MS;
+      const up = Math.round(Math.min(1, Math.min(e, 1 - e) * 5) * 14);
+      const hx = bed.x + 24;
+      const hy = bed.y + 10 - up;
+      r.sprite('dream.bedHand', DREAM_SPRITES.bedHand, hx, hy);
+      const g = DREAM_SPRITES[this.hand.gift];
+      if (up > 10) r.sprite(`dream.${this.hand.gift}`, g, hx + 6 - Math.floor(g.rows[0].length / 2), hy - g.rows.length + 1);
+    }
+    this.drawThing(r, bed);
     // зеркало-сердечко с белыми лампочками, как в салоне
     const m = this.thing('mirror');
     this.drawThing(r, m);
@@ -1389,6 +1770,92 @@ export class DreamScene implements Scene {
           if (ch === 'X') r.rect(f.x - 10 + x * 2, 12 + y * 2, 2, 2, color);
         }),
       );
+    }
+  }
+
+  /** Двери комнаты; в коридоре — таблички, радужная дверь музыкальной комнаты и ее замки. */
+  private drawDoors(r: Renderer) {
+    for (const d of ROOM_DOORS[this.room]) {
+      const rainbow = this.room === 'hall' && d.to === 'music';
+      const wob = rainbow ? this.wob('door:music') : 0;
+      r.sprite(rainbow ? 'dream.rainbowDoor' : 'dream.roomDoor', rainbow ? DREAM_SPRITES.rainbowDoor : DREAM_SPRITES.roomDoor, d.x + wob, d.y);
+      if (this.room === 'hall') {
+        const sign = HALL_SIGN[d.to];
+        if (sign) r.sprite(`dream.${sign}`, DREAM_SPRITES[sign], d.x + 4, d.y + 3); // табличка на двери: сверху мешают кнопки
+        if (rainbow && dreamVisit.visitor !== 'owner') {
+          // сто замков (на картинке — восемь): перед хозяйкой их нет
+          for (let i = 0; i < 8; i++) {
+            const lx = d.x + 5 + (i % 2) * 8 + wob;
+            const ly = d.y + 6 + Math.floor(i / 2) * 8;
+            r.rect(lx - 1, ly - 1, 6, 6, '#5A4650');
+            r.rect(lx, ly, 4, 4, '#F5C542');
+            r.rect(lx + 1, ly - 2, 2, 2, '#5A4650');
+          }
+        }
+      }
+    }
+  }
+
+  private drawKitchen(r: Renderer) {
+    const st = this.thing('stove');
+    this.drawThing(r, st);
+    const p = this.thing('pan');
+    this.tinted(r, 'pan', () => r.sprite('dream.pan', DREAM_SPRITES.pan, p.x, p.y));
+    // яичница подлетает и переворачивается
+    const e = this.eggFlip > 0 ? 1 - this.eggFlip / EGG_MS : 0;
+    const lift = Math.round(Math.sin(e * Math.PI) * 18);
+    if (!this.flyers.length || !pranksOn(dreamVisit.visitor)) this.tinted(r, 'pan', () => r.sprite('dream.egg', DREAM_SPRITES.egg, p.x + 1, p.y - 4 - lift));
+    const f = this.thing('fridge');
+    this.tinted(r, 'fridge', () => r.sprite(this.fridgeOpen ? 'dream.fridgeOpen' : 'dream.fridge', this.fridgeOpen ? DREAM_SPRITES.fridgeOpen : DREAM_SPRITES.fridge, f.x, f.y));
+    const t = this.thing('table');
+    this.drawThing(r, t);
+    if (this.steam > 0 && Math.floor(this.time / 100) % 3 === 0) {
+      this.particles.spawn('sparkle', t.x + 7, t.y + 1, (Math.random() - 0.5) * 6, -10, 600);
+      this.particles.spawn('sparkle', t.x + 31, t.y + 1, (Math.random() - 0.5) * 6, -10, 600);
+    }
+  }
+
+  private drawMusic(r: Renderer) {
+    for (const id of ['bells', 'mic', 'guitar', 'piano', 'flute', 'drum']) this.drawThing(r, this.thing(id));
+    if (this.singing > 0) {
+      // золотой микрофон светится, пока она поет
+      const m = this.thing('mic');
+      r.ctx.save();
+      r.ctx.globalAlpha *= 0.3;
+      r.ctx.fillStyle = r.tint ? tintColor('#FFE58A', r.tint) : '#FFE58A';
+      r.ctx.beginPath();
+      r.ctx.arc(m.x + 5, m.y + 4, 7 + (Math.floor(this.time / 150) % 2), 0, Math.PI * 2);
+      r.ctx.fill();
+      r.ctx.restore();
+    }
+  }
+
+  private drawShops(r: Renderer) {
+    for (const t of SHOPS) this.drawThing(r, t);
+    if (this.shopPop) {
+      const e = 1 - this.shopPop.ms / SHOP_MS;
+      const k = this.hostess;
+      const tx = k ? k.x - 4 : this.shopPop.x;
+      const ty = k ? k.y - 40 : this.shopPop.y - 20;
+      const x = this.shopPop.x + (tx - this.shopPop.x) * Math.min(1, e * 1.6);
+      const y = this.shopPop.y + (ty - this.shopPop.y) * Math.min(1, e * 1.6) - Math.sin(Math.min(1, e * 1.6) * Math.PI) * 12;
+      r.sprite(`dream.${this.shopPop.sprite}`, DREAM_SPRITES[this.shopPop.sprite], Math.round(x), Math.round(y));
+    }
+  }
+
+  private drawGarage(r: Renderer) {
+    for (const t of GARAGE) {
+      const driving = this.carDrive?.id === t.id;
+      const dx = driving ? Math.round(Math.sin((1 - this.carDrive!.ms / CAR_MS) * Math.PI) * 14) : 0;
+      this.tinted(r, t.id, () => r.sprite(`dream.${t.sprite}`, DREAM_SPRITES[t.sprite], t.x + dx, t.y));
+      if (dreamVisit.car && CAR_TEXT[t.id.slice(4) as CarColor] === dreamVisit.car) {
+        // выбранная машинка: золотая звездочка над ней
+        const sx = t.x + 11 + dx;
+        r.rect(sx, t.y - 6, 3, 3, '#5A4650');
+        r.rect(sx + 1, t.y - 5, 1, 1, '#F5C542');
+        r.rect(sx - 1, t.y - 5, 5, 1, '#F5C542');
+        r.rect(sx + 1, t.y - 7, 1, 5, '#F5C542');
+      }
     }
   }
 
@@ -1428,7 +1895,7 @@ export class DreamScene implements Scene {
       const len = Math.round(k * 12);
       for (let i = 0; i < len; i++) r.rect(p.x + 3, p.y + 10 + i, 4, 1, ['#F2575B', '#F5A04A', '#F5C542', '#9BD38A', '#8ECDF2', '#7C86E8'][i % 6]);
     }
-    r.sprite('dream.shelf', DREAM_SPRITES.shelf, 144, 38);
+    r.sprite('dream.shelf', DREAM_SPRITES.shelf, 118, 38);
     const paste = this.thing('paste');
     if (this.regrow.has('pasteCap')) this.tinted(r, 'paste', () => r.sprite('dream.pasteOpen', DREAM_SPRITES.pasteOpen, paste.x, paste.y));
     else this.drawThing(r, paste);
@@ -1525,7 +1992,8 @@ export class DreamScene implements Scene {
         drawButton(r, b, 'btn.talk', STAR_SPRITES.talk);
         drawTalkRing(r, b.x + 11, b.y + 11, this.g.talk, this.time);
       } else if (b.id === 'costume' || b.id === 'laser') {
-        drawButton(r, b, `who.${b.id}`, WHO_ICONS[b.id], 0, b.id === 'laser' && this.laserArmed);
+        const icon = b.id === 'costume' && dreamVisit.costume ? 'witch' : b.id;
+        drawButton(r, b, `who.${icon}`, WHO_ICONS[icon], 0, b.id === 'laser' && this.laserArmed);
       } else drawButton(r, b, `dreamIcon.${b.id}`, DREAM_ICONS[b.id], 0, b.id === 'clap');
     }
   }

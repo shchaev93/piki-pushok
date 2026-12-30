@@ -98,7 +98,28 @@ function costumeBody(): string[] {
   });
 }
 
-function figure(left: Arm, right: Arm, legs?: string[], costume = false): string[] {
+/** Платье → костюм ведьмы: черное платье с фиолетовым пояском, кармашек с летучей мышкой-котом.
+ *  Ободка нет: сверху шляпа ведьмы (рисуется отдельно, WITCH_ITEMS.hat). */
+function witchBody(): string[] {
+  return BODY.map((row, y) => {
+    let r = row;
+    if (y <= 2) r = r.replace(/Y/g, 'H');
+    if (y >= 14 && y <= 23) r = r.replace(/u/g, 'b');
+    if (y === 19) r = r.replace(/x/g, 'u');
+    const put = (x: number, ch: string) => (r = r.slice(0, x) + ch + r.slice(x + 1));
+    // кармашек справа, из него выглядывает летучая мышка-кот: ушки, золотые глазки
+    if (y === 20) (put(11, 'x'), put(14, 'x'));
+    if (y === 21) [...'xYxY'].forEach((ch, i) => put(11 + i, ch));
+    if (y === 22) [...'uuuu'].forEach((ch, i) => put(11 + i, ch));
+    return r;
+  });
+}
+
+type Look = 'plain' | 'vampire' | 'witch';
+
+function figure(left: Arm, right: Arm, legs?: string[], look: Look = 'plain'): string[] {
+  const costume = look === 'vampire';
+  const dark = look !== 'plain';
   const c = new CharCanvas(HOSTESS_W, HOSTESS_H);
   if (costume) {
     // за спиной: крылья, потом плащ (черный, по краю — красная подкладка)
@@ -112,7 +133,7 @@ function figure(left: Arm, right: Arm, legs?: string[], costume = false): string
     c.rect(1, 25, HOSTESS_W - 2, 1, 'O');
     c.blit(COLLAR, 3, 10).blit(mirror(COLLAR), HOSTESS_W - 6, 10);
   }
-  const body = costume ? costumeBody() : BODY;
+  const body = look === 'vampire' ? costumeBody() : look === 'witch' ? witchBody() : BODY;
   c.blit(body, PAD, 0);
   if (legs) {
     c.rect(PAD + 3, 24, 13, 4, '.');
@@ -120,7 +141,7 @@ function figure(left: Arm, right: Arm, legs?: string[], costume = false): string
   }
   // руки; в костюме рукава черные (из-под плаща)
   const place = (arm: Arm, side: 'l' | 'r') => {
-    const piece = { down: ARM_DOWN, up: ARM_UP, in: ARM_IN, out: ARM_OUT }[arm].map((r) => (costume ? r.replace(/u/g, 'b') : r));
+    const piece = { down: ARM_DOWN, up: ARM_UP, in: ARM_IN, out: ARM_OUT }[arm].map((r) => (dark ? r.replace(/u/g, 'b') : r));
     const rows = side === 'l' ? piece : mirror(piece);
     const w = rows[0].length;
     const W = HOSTESS_W - 2 * PAD;
@@ -137,7 +158,7 @@ function figure(left: Arm, right: Arm, legs?: string[], costume = false): string
 
 const def = (rows: string[]): SpriteDef => ({ rows, palette: HOSTESS_PALETTE });
 
-function frames(costume: boolean) {
+function frames(costume: Look) {
   const base = figure('down', 'down', undefined, costume);
   return {
     base: def(base),
@@ -158,9 +179,37 @@ function frames(costume: boolean) {
   };
 }
 
-export const HOSTESS_FRAMES = frames(false) satisfies Record<string, SpriteDef>;
+export const HOSTESS_FRAMES = frames('plain') satisfies Record<string, SpriteDef>;
 /** В костюме вампирши. */
-export const HOSTESS_COSTUME = frames(true) satisfies Record<string, SpriteDef>;
+export const HOSTESS_COSTUME = frames('vampire') satisfies Record<string, SpriteDef>;
+/** В костюме ведьмы (Кира, 28.12.2026: "все как у ведьмы"). */
+export const HOSTESS_WITCH = frames('witch') satisfies Record<string, SpriteDef>;
+
+/** Шляпа ведьмы и летающая метелка (держалка золотая, метелочка фиолетовая). */
+export const WITCH_ITEMS = {
+  hat: def([
+    '........O........',
+    '.......ObO.......',
+    '.......ObbO......',
+    '......ObbbO......',
+    '......ObbbbO.....',
+    '.....ObbbbbO.....',
+    '.....OuuYuuuO....',
+    '....OuuuuuuuO....',
+    '.OOOObbbbbbbOOOO.',
+    'ObbbbbbbbbbbbbbbO',
+    '.OOOOOOOOOOOOOOO.',
+  ]),
+  broom: def([
+    '.............OOOO.....',
+    '............OuuxuOO...',
+    'OOOOOOOOOOOOOxuuxuuOO.',
+    'OYYYYYYYYYYYYuuxuuxuuO',
+    'OOOOOOOOOOOOOxuuxuuOO.',
+    '............OuuxuOO...',
+    '.............OOOO.....',
+  ]),
+} satisfies Record<string, SpriteDef>;
 
 export type HostessFrame = keyof typeof HOSTESS_FRAMES;
 
@@ -279,6 +328,8 @@ export const WHO_ICONS = {
   me: def(BODY.slice(0, 14).map((r) => r.slice(2, 17))),
   /** Костюм вампирши: плащ, черный снаружи и красный внутри. */
   costume: def(capeIcon()),
+  /** Костюм ведьмы: шляпа (кнопка костюма, когда надет костюм вампирши: следующий — ведьма). */
+  witch: def(WITCH_HAT_ICON()),
   /** Лазеры из глаз: глаз и фиолетово-черный луч. */
   laser: def(['..OOOOO........', '.OkkkkkO.......', 'OkkxxxkkO......', 'OkxuuuxkOxxxxxx', 'OkxuWuxkOuuuuuu', 'OkxuuuxkOxxxxxx', 'OkkxxxkkO......', '.OkkkkkO.......', '..OOOOO........']),
   /** Мама или папа: два больших силуэта-значка (не портреты). */
@@ -286,6 +337,18 @@ export const WHO_ICONS = {
   /** Гость: один силуэт-значок с вопросиком. */
   guest: def(silhouettes(1)),
 } satisfies Record<string, SpriteDef>;
+
+function WITCH_HAT_ICON(): string[] {
+  const c = new CharCanvas(16, 15);
+  for (let y = 0; y < 11; y++) {
+    const half = Math.floor(y / 2) + 1;
+    c.rect(8 - half, y, half * 2, 1, 'b');
+    c.set(8 - half - 1, y, 'O').set(8 + half, y, 'O');
+  }
+  c.rect(3, 8, 10, 2, 'u').set(8, 8, 'Y');
+  c.rect(0, 11, 16, 2, 'b').rect(0, 13, 16, 1, 'O').set(0, 11, 'O').set(15, 11, 'O');
+  return c.rows();
+}
 
 function capeIcon(): string[] {
   const c = new CharCanvas(16, 15);

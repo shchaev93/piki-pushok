@@ -40,7 +40,8 @@ export interface SaveV2 {
   dream: DreamState;
 }
 
-export type DreamRoom = 'bedroom' | 'bath' | 'yard';
+export type DreamRoom = 'bedroom' | 'bath' | 'yard' | 'hall' | 'kitchen' | 'music' | 'shops' | 'garage';
+export const DREAM_ROOMS: readonly DreamRoom[] = ['bedroom', 'bath', 'yard', 'hall', 'kitchen', 'music', 'shops', 'garage'];
 export interface DreamState {
   room: DreamRoom;
 }
@@ -114,7 +115,7 @@ export function defaultSave(now: number): Save {
 function dreamOf(v: unknown): DreamState {
   const d = isObj(v) ? v : {};
   // тайный знак двери (0.18) больше не нужен: у двери выбирают, кто пришел
-  return { room: d.room === 'bath' || d.room === 'yard' ? d.room : 'bedroom' };
+  return { room: DREAM_ROOMS.includes(d.room as DreamRoom) ? (d.room as DreamRoom) : 'bedroom' };
 }
 
 export const defaultTalk = (): TalkState => ({

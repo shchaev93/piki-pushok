@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CLAPS_TO_RESTORE, dreamStateText, dreamVisit, endDreamVisit, FORMS, MOUSE_SCALE, nextColor, nextForm, nextMouseSize, PET_EVENT, PETS, pranksOn, snap, VISITORS,
+  CAR_TEXT, CLAPS_TO_RESTORE, dreamStateText, dreamVisit, endDreamVisit, FORMS, HAND_GIFT_TEXT, HAND_GIFTS, MOUSE_SCALE, nextColor, nextCostume, nextForm, nextMouseSize, PET_EVENT, PETS, pranksOn, snap, VISITORS,
 } from '../src/game/dream';
 import { DREAM_SPRITES } from '../src/sprites/dream';
 import { defaultSave, sanitize } from '../src/save/schema';
 import { allSprites } from '../src/sprites';
-import { HOSTESS_COSTUME, HOSTESS_FRAMES, HOSTESS_H, HOSTESS_W } from '../src/sprites/hostess';
+import { HOSTESS_COSTUME, HOSTESS_FRAMES, HOSTESS_H, HOSTESS_W, HOSTESS_WITCH, WITCH_ITEMS } from '../src/sprites/hostess';
 import { COLOR_MODES, tintColor, tintDef } from '../src/sprites/tint';
+import { CAR_COLORS } from '../src/sprites/dream-house';
 
 describe('дом мечты: кто пришел', () => {
   it('у двери три варианта; вещи шутят только над мамой и папой', () => {
@@ -73,8 +74,8 @@ describe('дом мечты: волшебство', () => {
     Object.assign(dreamVisit, { visitor: 'owner', color: null, clear: false, costume: true, form: 'bunny', lasered: new Set(['bath:towel', 'bath:soap']) });
     expect(dreamStateText('bath')).toBe('ванная, пришла хозяйка (она сама), она в костюме вампирши, превратилась в зайчика-вампира, лазер из ее глаз перекрасил вещей: 2');
     endDreamVisit();
-    expect(dreamVisit).toEqual({ inside: false, visitor: 'owner', color: null, clear: false, costume: false, form: 'girl', lasered: new Set() });
-    expect(dreamStateText('bedroom')).toBe('спальня, пришла хозяйка (она сама)');
+    expect(dreamVisit).toEqual({ inside: false, visitor: 'owner', color: null, clear: false, costume: false, form: 'girl', witch: false, car: null, lasered: new Set() });
+    expect(dreamStateText('bedroom')).toBe('спальня с радужной кроватью, пришла хозяйка (она сама)');
   });
 
   it('перекраска: каждый цвет каждого спрайта уходит в цвет режима, светлое светлее темного', () => {
@@ -116,5 +117,67 @@ describe('дом мечты: двор и питомцы Помадка', () => {
     Object.assign(dreamVisit, { visitor: 'owner', clear: true, color: 'black' });
     expect(dreamStateText('yard')).toBe('двор с площадкой для котиков, пришла хозяйка (она сама), все черное');
     endDreamVisit();
+  });
+});
+
+describe('костюм ведьмы', () => {
+  it('кнопка костюма по кругу: без костюма, вампирша, ведьма, снова без костюма', () => {
+    const v = { costume: false, witch: false };
+    nextCostume(v);
+    expect(v).toEqual({ costume: true, witch: false });
+    nextCostume(v);
+    expect(v).toEqual({ costume: false, witch: true });
+    nextCostume(v);
+    expect(v).toEqual({ costume: false, witch: false });
+  });
+
+  it('кадры ведьмы того же размера, что и обычные; черное платье, шляпа и метелка есть', () => {
+    expect(Object.keys(HOSTESS_WITCH)).toEqual(Object.keys(HOSTESS_FRAMES));
+    for (const f of Object.values(HOSTESS_WITCH)) {
+      expect(f.rows.length).toBe(HOSTESS_H);
+      expect(f.rows[0].length).toBe(HOSTESS_W);
+    }
+    expect(HOSTESS_WITCH.base.rows.slice(20, 24).join('')).not.toContain('u'.repeat(5));
+    expect(WITCH_ITEMS.hat.rows.join('')).toContain('b');
+    expect(WITCH_ITEMS.broom.rows.join('')).toMatch(/Y{5}/);
+  });
+
+  it('Пушок знает, что она в костюме ведьмы', () => {
+    endDreamVisit();
+    dreamVisit.witch = true;
+    expect(dreamStateText('bedroom')).toBe('спальня с радужной кроватью, пришла хозяйка (она сама), она в костюме ведьмы, с летающей метелкой');
+    endDreamVisit();
+    expect(dreamVisit.witch).toBe(false);
+  });
+});
+
+
+describe('новые комнаты дома мечты (Кира, 28.12.2026)', () => {
+  it('сохранение помнит новые комнаты, неизвестное — снова спальня', () => {
+    for (const room of ['hall', 'kitchen', 'music', 'shops', 'garage'] as const) {
+      expect(sanitize({ dream: { room } }, 0).dream.room).toBe(room);
+    }
+    expect(sanitize({ dream: { room: 'attic' } }, 0).dream.room).toBe('bedroom');
+  });
+
+  it('Пушок знает, какую машинку она выбрала, а конец визита это сбрасывает', () => {
+    endDreamVisit();
+    dreamVisit.car = CAR_TEXT.rainbow;
+    expect(dreamStateText('garage')).toBe('место, где она выбирает машинку, пришла хозяйка (она сама), она выбрала радужную машинку');
+    endDreamVisit();
+    expect(dreamVisit.car).toBeNull();
+  });
+
+  it('рука из кровати дает подарки по кругу, у каждого есть картинка и слово', () => {
+    expect(HAND_GIFTS.length).toBeGreaterThan(3);
+    for (const g of HAND_GIFTS) {
+      expect(DREAM_SPRITES[g]).toBeDefined();
+      expect(HAND_GIFT_TEXT[g]).toBeTruthy();
+    }
+  });
+
+  it('машинки всех цветов из записки, и серая тоже', () => {
+    expect(CAR_COLORS).toEqual(['white', 'rainbow', 'gold', 'red', 'purple', 'black', 'gray']);
+    for (const c of CAR_COLORS) expect(CAR_TEXT[c]).toBeTruthy();
   });
 });

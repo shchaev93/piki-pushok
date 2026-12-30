@@ -97,10 +97,12 @@ describe('Все спрайты корректны', () => {
     for (const [name, def] of Object.entries(sprites)) {
       const used = new Set(def.rows.join('').replace(/\./g, ''));
       // радужные вещи дома мечты: радуга — это семь цветов сама по себе
-      const rainbow = /^dream\.(window|jacuzzi|curtain|paper|swingSeat)$/.test(name);
+      const rainbow = /^dream\.(window|jacuzzi|curtain|paper|swingSeat|rainbowBed|rainbowDoor|stove|piano|carRainbow)$/.test(name);
+      // шкаф, холодильник и ларьки с товарами внутри: много разных вещей на одной картинке
+      const shelves = /^dream\.(wardrobeMorningOpen|fridgeOpen|dreamCatcherShop|shoeShop)$/.test(name);
       // хозяйка дома: волосы в два тона, кожа, карие глаза, щечки, платье с пояском, ободок; в костюме — плащ и юбка
-      const person = /^(hostess|costume|who)\./.test(name);
-      expect(used.size, name).toBeLessThanOrEqual(rainbow ? 14 : person ? 11 : 9);
+      const person = /^(hostess|costume|witch|who)\./.test(name);
+      expect(used.size, name).toBeLessThanOrEqual(rainbow ? 14 : person || shelves ? 11 : 9);
     }
   });
 });
